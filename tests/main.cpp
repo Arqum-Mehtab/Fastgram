@@ -17,6 +17,7 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 
 namespace {
@@ -62,6 +63,13 @@ void accounts() {
     check(!users.require(student).canNotice() && users.require(faculty).canNotice() &&
         users.require(society).canNotice() && users.require(admin).canDeletePost(student), "Role permissions");
     check(!users.require(faculty).canDeletePost(student), "Faculty gained moderation");
+    const std::pair<Id, const char*> roles[] = {
+        {student,"Student"}, {faculty,"Faculty"}, {society,"Society"}, {admin,"Admin"}, {bot,"Practice bot"}
+    };
+    for (const auto& [id, label] : roles) {
+        const Account* account = users.get(id);
+        check(account && std::string(account->role()) == label, "Wrong polymorphic role badge");
+    }
     Session session;
     session.open(users.login("UMA", "student-pass"));
     session.open(users.login("prof", "faculty-pass"));
@@ -156,6 +164,12 @@ void posts() {
     check(app.posts.home(b, FeedSort::Newest).empty(), "Unfollowed post in Home");
     users.follow(b, a);
     check(app.posts.home(b, FeedSort::Newest).front()->id() == pollId, "Newest ordering");
+    check(users.connected(b,false) == std::vector<Id>{a} && users.connected(a,true) == std::vector<Id>{b},
+        "Follow lists disagree with feed");
+    users.follow(b,a);
+    check(users.connected(b,false).empty() && users.connected(a,true).empty() && app.posts.home(b,FeedSort::Newest).empty(),
+        "Unfollow left a count or feed entry");
+    users.follow(b,a);
     PostDraft own; own.caption = "Personal reminder";
     const auto ownId = app.posts.create(b, own, Time(now.seconds()+1));
     check(app.posts.home(b, FeedSort::Newest).front()->id() == ownId &&
@@ -208,6 +222,8 @@ void posts() {
     users.follow(c, a);
     check(users.visible(c, a, false) && !users.visible(c, a, true) &&
         search.captions(c, "Square").empty() && app.posts.explore(c).empty(), "Privacy result mismatch");
+    check(app.posts.profile(c,a).empty() && app.posts.home(c,FeedSort::Following).empty(), "Pending request exposed profile or feed");
+    rejects<RuleError>([&] { app.posts.requireVisible(c,photoId); }, "Pending request exposed a direct post");
     users.answer(a, c, false);
     check(!users.has(c, a, Relation::Pending), "Decline retained the pending request");
     users.follow(c, a);
@@ -216,9 +232,12 @@ void posts() {
         !app.posts.home(c, FeedSort::Following).empty() &&
         app.notifications.list(c).front()->kind() == EventKind::Accepted, "Accepted request failed to link both accounts");
     check(app.posts.requireVisible(c, photoId).id() == photoId && app.posts.explore(c).empty(), "Approved visibility or public grid");
+    check(!app.posts.profile(c,a).empty() && search.captions(c,"Square").size()==1, "Approved follower lost profile or caption results");
     users.toggle(a, b, Relation::Block);
     check(!users.has(b, a, Relation::Follow) && search.people(b, "asha").empty() &&
         !users.visible(a, b, false), "Block did not hide both accounts and break follows");
+    check(search.people(a,"bilal").empty() && app.posts.profile(b,a).empty() && app.posts.home(b,FeedSort::Newest).empty() &&
+        search.captions(b,"Square").empty(), "Block left profile, feed, or search results accessible");
     app.save();
     Workspace restored(temp.path);
     restored.load(false);
@@ -401,6 +420,92 @@ void recovery() {
     }
 }
 
+void writeRestartFixture(const std::filesystem::path& directory) {
+    check(std::filesystem::is_directory(directory) && std::filesystem::is_empty(directory),
+        "Restart fixture requires a new empty directory");
+    Workspace app(directory);
+    app.load(true);
+    const auto a = app.users.login("ayesha", "campus26");
+    const auto b = app.users.login("hamza.k", "campus26");
+    const auto faculty = app.users.login("prof.sara", "campus26");
+    const auto admin = app.users.login("campus.admin", "campus26");
+    OwnedImage swatch(GenImageColor(32, 32, BLUE));
+    ImageStore store(directory, directory);
+    PostDraft photo;
+    photo.type = PostType::Photo;
+    photo.caption = "Process restart photo #roundtrip";
+    photo.images = {store.save(ImageFolder::Posts, swatch)};
+    const auto id = app.posts.create(a, photo);
+    app.posts.like(b, id, true);
+    app.posts.like(b, id, true);
+    const auto comment = app.posts.addComment(b, id, 0, "First");
+    const auto reply = app.posts.addComment(a, id, comment, "Second");
+    app.posts.likeComment(b, reply, true);
+    PostDraft carousel = photo;
+    carousel.type = PostType::Carousel;
+    carousel.caption = "Ordered panels #roundtrip";
+    for (int i = 1; i < 5; ++i) carousel.images.push_back(store.save(ImageFolder::Posts, swatch));
+    app.posts.create(a, carousel);
+    app.users.edit(a, "Ayesha Test", "Study group organizer", store.save(ImageFolder::Avatars, swatch), true);
+    app.users.follow(b, a);
+    app.users.answer(a, b, true);
+    app.users.follow(faculty, a);
+    app.users.toggle(admin, faculty, Relation::Block);
+    app.users.toggle(admin, a, Relation::Mute);
+    app.users.toggle(a, faculty, Relation::Restrict);
+    app.chats.send(a, b, MessageKind::Text, "See you in class", 0);
+    app.chats.send(b, a, MessageKind::Image, store.save(ImageFolder::Messages, swatch), 1);
+    app.tick(2);
+    app.finish(3);
+}
+
+void readRestartFixture(const std::filesystem::path& directory) {
+    Workspace app(directory);
+    app.load(false);
+    check(app.warnings().empty() && !app.seededDemo(), "Restart failed to load the writer's data");
+    const auto a = app.users.login("ayesha", "campus26"), b = app.users.login("hamza.k", "campus26");
+    const auto faculty = app.users.login("prof.sara", "campus26"), admin = app.users.login("campus.admin", "campus26");
+    const auto& profile = app.users.require(a);
+    check(profile.display() == "Ayesha Test" && profile.bio() == "Study group organizer" && profile.isPrivate() &&
+        std::filesystem::is_regular_file(directory / "images" / "avatars" / profile.avatar()), "Edited profile or avatar lost");
+    std::set<AccountType> accounts;
+    std::set<EventKind> notifications;
+    for (const auto& entry : app.users.all()) {
+        accounts.insert(entry.second->type());
+        for (const auto* n : app.notifications.list(entry.first)) {
+            notifications.insert(n->kind());
+            if (n->destination() == Destination::Post) app.posts.requireVisible(entry.first, n->post());
+            else if (n->destination() == Destination::Chat)
+                check(app.chats.conversation(entry.first, n->actor()) != nullptr, "Message notification lost its chat");
+            else app.users.require(n->actor());
+        }
+    }
+    check(accounts.size() == 5 && notifications.size() == 8, "Lost a concrete account or notification type");
+    std::set<PostType> posts;
+    for (const auto& entry : app.posts.all()) posts.insert(entry.second->type());
+    check(posts.size() == 6, "Lost a concrete post type on restart");
+    const auto tagged = app.posts.tagged(b, "roundtrip");
+    check(tagged.size() == 2 && tagged[0]->images().size() == 5 && tagged[1]->liked(b) &&
+        tagged[1]->likeCount() == 1, "Saved carousel, hashtag or single photo like missing");
+    for (const auto& image : tagged[0]->images())
+        check(std::filesystem::is_regular_file(directory / "images" / "posts" / image), "Missing carousel image");
+    const auto roots = app.posts.replies(b, tagged[1]->id(), 0);
+    check(roots.size() == 1, "Missing top-level comment");
+    const auto replies = app.posts.replies(b, tagged[1]->id(), roots.front()->id());
+    check(replies.size() == 1 && replies.front()->liked(b), "Missing nested reply or like");
+    check(app.users.has(b,a,Relation::Follow) && app.users.has(faculty,a,Relation::Pending) &&
+        app.users.blocked(admin,faculty) && app.users.has(admin,a,Relation::Mute) &&
+        app.users.has(a,faculty,Relation::Restrict), "Stored social graph changed");
+    check(app.posts.tagged(faculty,"roundtrip").empty() && !app.posts.profile(b,a).empty(), "Private posts leaked or disappeared");
+    const auto* chat = app.chats.conversation(b,a);
+    check(chat && chat->messages().size() == 2 && chat->messages().front()->summary() == "See you in class" &&
+        chat->latest().summary() == "[Photo]" && chat->unread(a) == 1 && chat->unread(b) == 1 &&
+        std::filesystem::is_regular_file(directory / "images" / "messages" / chat->latest().image()), "Chat content, photo or unread counts lost");
+    const auto society = app.users.login("robotics","campus26");
+    check(app.groups.society(society) && app.groups.society(society)->role(a) == GroupRole::Moderator &&
+        app.posts.all().size() > app.posts.explore(faculty).size(), "Group role or visibility lost");
+}
+
 void images() {
     const auto root = std::filesystem::temp_directory_path();
     TempData temp;
@@ -464,6 +569,8 @@ int main(int argc, char** argv) {
         else if (suite == "campus") campus();
         else if (suite == "recovery") recovery();
         else if (suite == "image") images();
+        else if (suite == "write-restart" && argc == 3) writeRestartFixture(argv[2]);
+        else if (suite == "read-restart" && argc == 3) readRestartFixture(argv[2]);
         else throw std::runtime_error("Unknown test suite");
         std::cout << suite << " passed\n";
         return 0;

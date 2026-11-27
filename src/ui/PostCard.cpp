@@ -64,9 +64,15 @@ void PostCard::draw(Page& page, ScreenManager& screens, const Post& post, bool d
             if (page.button(Page::part(controls, 0, 3), "<")) shown = (shown + post.images().size() - 1) % post.images().size();
             const auto center = Page::part(controls, 1, 3);
             const auto start = center.x + center.width / 2 - 6.f * static_cast<float>(post.images().size() - 1);
-            for (std::size_t index = 0; index < post.images().size(); ++index)
-                DrawCircleV({start + static_cast<float>(index) * 12.f, center.y + 16}, index == shown ? 4.f : 3.f,
+            for (std::size_t index = 0; index < post.images().size(); ++index) {
+                const float x = start + static_cast<float>(index) * 12.f;
+                if (page.interactive({x - 6.f, center.y, 12.f, center.height})) {
+                    SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+                    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) shown = index;
+                }
+                DrawCircleV({x, center.y + 16}, index == shown ? 4.f : 3.f,
                             paint(index == shown ? page.palette.accent : page.palette.border));
+            }
             if (page.button(Page::part(controls, 2, 3), ">")) shown = (shown + 1) % post.images().size();
         }
     }

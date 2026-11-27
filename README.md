@@ -1,161 +1,170 @@
-# Raylib-Quickstart
-A simple cross platform template for setting up a project with the bleeding edge raylib code.
-Works with C or C++.
+# FASTagram
 
-# Basic Setup
-Download this repository to get started.
+A C++ desktop social media application built with **raylib**, designed with a clean layered architecture and local file-backed persistence.
 
-You can download the zip file of the repository from the Green Code button on github. This is the simplest way to get the template to start from.
-Once you have downloaded the template, rename it to your project name.
+---
 
-or
+## Table of Contents
+1. [How Everything Runs](#how-everything-runs)
+2. [Architecture & Dependency Rules](#architecture--dependency-rules)
+3. [Project Structure](#project-structure)
+4. [Prerequisites](#prerequisites)
+5. [Building & Running the Project](#building--running-the-project)
+6. [Team Git Workflow](#team-git-workflow)
+7. [Additional Documentation](#additional-documentation)
 
-Clone the repository with git, from the url
-```
-https://github.com/raylib-extras/raylib-quickstart.git
-```
+---
 
-If you are using a command line git client you can use the command below to download and rename the template in one step
-```
-git clone https://github.com/raylib-extras/raylib-quickstart.git [name-for-your-project-here]
-```
+## How Everything Runs
 
-# Naming projects
-* Replace the placeholder with your desired project name when running the git clone command above.
-* __Do not name your game project 'raylib', it will conflict with the raylib library.__
-* If you have used custom game name with __git clone__, there is no need to rename it again.
+FASTagram runs as a single native desktop executable powered by **raylib** for window management, 2D rendering, font/texture loading, and input handling.
 
+### Runtime Lifecycle
+1. **Initialization (`app`)**:
+   - Opens the raylib window, sets the target FPS, and initializes UI themes, fonts, and textures from `resources/`.
+   - Initializes application services and loads existing user, post, and social graph records from `data/`.
+2. **Main Frame Loop (`app` → `ui` → `services`)**:
+   - **Input & Events**: Captures keyboard typing, mouse clicks, hover states, and scroll wheel input for feeds and modals.
+   - **State Updates**: UI screens delegate business actions (login/signup, creating posts, liking, commenting, following, searching) to `services`, which validate rules and mutate `models`.
+   - **Rendering**: Draws the active screen (Auth, Home Feed, Profile, Explore/Search, Notifications, Post Composer) using immediate-mode raylib primitives and UI components.
+3. **Persistence (`services` → `data/`)**:
+   - State changes are serialized to local files inside `data/`.
+   - Note: `data/` is git-ignored so each team member can test with their own local accounts and posts without causing merge conflicts.
 
-## Supported Platforms
-Quickstart supports the main 3 desktop platforms:
-* Windows
-* Linux
-* MacOS
+---
 
-# VSCode Users (all platforms)
-*Note* You must have a compiler toolchain installed in addition to vscode.
+## Architecture & Dependency Rules
 
-1. Download the quickstart
-2. Rename the folder to your game name
-3. Open the folder in VSCode
-4. Run the build task ( CTRL+SHIFT+B or F5 )
-5. You are good to go
+To keep the codebase modular and prevent circular dependencies, all modules follow a strict **top-down dependency flow**:
 
-# Windows Users
-There are two compiler toolchains available for windows, MinGW-W64 (a free compiler using GCC), and Microsoft Visual Studio
-## Using MinGW-W64
-* Rename the folder to your game name
-* Double click the `build-MinGW-W64.bat` file
-* CD into the folder in your terminal
-  * if you are using the W64devkit and have not added it to your system path environment variable, you must use the W64devkit.exe terminal, not CMD.exe
-  * If you want to use cmd.exe or any other terminal, please make sure that gcc/mingw-W64 is in your path environment variable.
-* run `make`
-* You are good to go
-
-### Note on MinGW-64 versions
-Make sure you have a modern version of MinGW-W64 (not mingw).
-The best place to get it is from the W64devkit from
-https://github.com/skeeto/w64devkit/releases
-
-or the version installed with the raylib installer
-
-#### If you have installed raylib from the installer
-Make sure you have added the path
-
-`C:\raylib\w64devkit\bin`
-
-To your path environment variable so that the compiler that came with raylib can be found.
-
-DO NOT INSTALL ANOTHER MinGW-W64 from another source such as msys2, you don't need it.
-
-## Microsoft Visual Studio 2026
-* Rename the folder to your game name
-* Run `build-VisualStudio2026.bat`
-* double click the `.slnx` file that is generated
-* develop your game
-* you are good to go
-
-# Linux Users
-* Rename the folder to your game name
-* CD into the build folder
-* run `./premake5 gmake`
-* CD back to the root
-* run `make`
-* you are good to go
-
-# MacOS Users
-* Rename the folder to your game name
-* CD into the build folder
-* run `./premake5.osx gmake`
-* CD back to the root
-* run `make`
-* you are good to go
-
-# Output files
-The built code will be in the bin dir
-
-# Working directories and the resources folder
-The example uses a utility function from `path_utils.h` that will find the resources dir and set it as the current working directory. This is very useful when starting out. If you wish to manage your own working directory you can simply remove the call to the function and the header.
-
-# Changing to C++
-Simply rename `src/main.c` to `src/main.cpp` and re-run the steps above and do a clean build.
-
-# Using your own code
-Simply remove `src/main.c` and replace it with your code, and re-run the steps above and do a clean build.
-
-# Building for other OpenGL targets
-If you need to build for a different OpenGL version than the default (OpenGL 3.3) you can specify an OpenGL version in your premake command line. Just modify the bat file or add the following to your command line
-
-## For OpenGL 1.1
-`--graphics=opengl11`
-
-## For OpenGL 2.1
-`--graphics=opengl21`
-
-## For OpenGL 4.3
-`--graphics=opengl43`
-
-## For OpenGLES 2.0
-`--graphics=opengles2`
-
-## For OpenGLES 3.0
-`--graphics=opengles3`
-
-## For Software Rendering
-`--graphics=software`
-
-*Note*
-Sofware rendering does not work with glfw, use Win32 or SDL platforms
-`--backend=win32`
-
-# Adding External Libraries 
-
-Quickstart is intentionally minimal — it only includes what is required to compile and run a basic raylib project.  
-If you want to use extra libraries, you can add them to the `build/premake5.lua` file yourself using the links function.
-
-You can find the documentation for the links function here https://premake.github.io/docs/links/
-
-### Example: adding the required libraries for tinyfiledialogs on Windows
-tinyfiledialogs requires extra Windows system libraries.
-The premake file uses filters to define options that are platform specific
-https://premake.github.io/docs/Filters/
-
-Using the windows filter adds these libraries only to the windows build.
-```
-filter "system:windows"
-    links {
-        "Comdlg32",
-        "User32",
-        "Ole32",
-        "Shell32"
-    }
+```text
+app  ──▶  ui  ──▶  services  ──▶  models  ──▶  core
 ```
 
-### Cross-platform reminder
-If you add a library, make sure to add its required dependencies for all platforms you plan to support (Windows, Linux, MacOS).
-Different libraries will have different dependencies on different platforms.
+| Layer | Responsibility | Allowed Dependencies |
+| :--- | :--- | :--- |
+| **`app`** | Entry point (`main`), application lifecycle, global state wiring, main loop. | `ui`, `services`, `models`, `core` |
+| **`ui`** | Screens, reusable widgets (buttons, text inputs, post cards), layout, rendering. | `services`, `models`, `core`, `raylib` |
+| **`services`** | Business logic, authentication, feed ranking/filtering, file I/O persistence. | `models`, `core` |
+| **`models`** | Pure data structures (`User`, `Post`, `Comment`, `Notification`, etc.). | `core` |
+| **`core`** | Low-level utilities, string/date helpers, ID generators, constants, error types. | Standard Library only |
 
+> **Important:** Lower layers must never include headers from upper layers (for example, `models` and `services` must not include `ui` headers). See `AGENTS.md` for full coding conventions.
 
-# License
-Raylib-Quickstart by Jeffery Myers is marked with CC0 1.0. To view a copy of this license, visit https://creativecommons.org/publicdomain/zero/1.0/
+---
 
+## Project Structure
+
+```text
+FASTagram/
+├── src/
+│   ├── app/                  # Application bootstrap and main loop
+│   ├── ui/                   # Screens, reusable UI components, styling/theme
+│   ├── services/             # Business logic and local data persistence
+│   ├── models/               # Domain entities (User, Post, Comment, etc.)
+│   └── core/                 # Shared helpers, constants, and utilities
+├── tests/                    # Unit and service-level tests
+├── vendor/
+│   └── raylib/               # Bundled raylib library (no external install needed)
+├── resources/                # Static fonts, icons, logos, and default textures
+├── data/                     # Runtime local storage (auto-generated, git-ignored)
+├── build-VisualStudio2022.bat
+├── build-VisualStudio2026.bat
+├── build-MinGW-W64.bat
+├── CMakeLists.txt
+├── FASTagram.sln
+├── REQUIREMENTS.md           # Functional & technical feature specifications
+├── AGENTS.md                 # Architecture rules & contributor guidelines
+├── PROGRESS.md               # Milestone and task completion tracker
+├── DEMO-GUIDE.md             # Walkthrough script for project demos
+└── CREDITS.txt               # Third-party asset and library attributions
+```
+
+---
+
+## Prerequisites
+
+- **OS:** Windows 10 / 11
+- **Git:** Installed and configured with your GitHub account
+- **C++ Toolchain (choose one):**
+  - **Visual Studio 2022 or 2026** with the *"Desktop development with C++"* workload
+  - **MinGW-w64** (GCC with C++17 support) + **CMake**
+
+You do **not** need to download or install `raylib` separately—it is already bundled inside `vendor/raylib/`.
+
+---
+
+## Building & Running the Project
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/<your-username>/FASTagram.git
+cd FASTagram
+```
+
+### 2. Build & Run
+
+#### Option A: Visual Studio (Recommended)
+1. Run the batch script matching your Visual Studio version:
+   ```bash
+   .\build-VisualStudio2022.bat
+   ```
+   *(or `.\build-VisualStudio2026.bat` if using VS 2026)*
+2. Open **`FASTagram.sln`** in Visual Studio.
+3. Set the startup project to **FASTagram**, select **`Debug`** or **`Release`** (`x64`), and press **`F5`** (or **`Ctrl + F5`**) to build and run.
+
+#### Option B: MinGW-w64
+Run the MinGW build script from your terminal:
+```bash
+.\build-MinGW-W64.bat
+```
+
+#### Option C: CMake CLI
+```bash
+cmake -B build
+cmake --build build --config Release
+```
+
+> **Working Directory Tip:** Make sure you run the compiled executable from the repository root (or ensure `resources/` is copied next to the `.exe`) so fonts and icons load properly.
+
+---
+
+## Team Git Workflow
+
+To avoid overwriting each other's work, **never push directly to `main`**. Follow this workflow for every task:
+
+1. **Sync `main` before starting new work:**
+   ```bash
+   git checkout main
+   git pull origin main
+   ```
+
+2. **Create a dedicated feature branch:**
+   ```bash
+   git checkout -b feature/<your-feature-name>
+   ```
+   *(Examples: `feature/feed-ui`, `feature/auth-service`, `fix/scroll-bug`)*
+
+3. **Code, build, and test locally:**
+   - Respect the `app → ui → services → models → core` layer order.
+   - Update `PROGRESS.md` when completing a feature or milestone.
+
+4. **Commit and push your branch:**
+   ```bash
+   git status
+   git add .
+   git commit -m "feat(<module>): short description of changes"
+   git push -u origin feature/<your-feature-name>
+   ```
+
+5. **Open a Pull Request (PR):**
+   - Go to the repository on GitHub, open a PR from your branch into `main`, and ask a teammate to review before merging.
+
+---
+
+## Additional Documentation
+
+- **`REQUIREMENTS.md`** — Full list of features, user stories, and acceptance criteria.
+- **`AGENTS.md`** — Detailed coding standards, layer boundaries, and AI/contributor rules.
+- **`PROGRESS.md`** — Current development status and completed tasks.
+- **`DEMO-GUIDE.md`** — Step-by-step guide for demonstrating the app during evaluations.

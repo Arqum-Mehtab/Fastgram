@@ -44,4 +44,20 @@ if(BUILD_TESTING)
     add_test(NAME campus_cleanup COMMAND FASTagramTests campus)
     add_test(NAME startup_recovery COMMAND FASTagramTests recovery)
     add_test(NAME image_pipeline COMMAND FASTagramTests image)
+    add_test(NAME process_restart COMMAND "${CMAKE_COMMAND}" "-DTEST_PROGRAM=$<TARGET_FILE:FASTagramTests>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/restart.cmake")
+    option(FASTAGRAM_GUI_TESTS "Build isolated raylib screen workflow tests" OFF)
+    if(FASTAGRAM_GUI_TESTS AND WIN32)
+        set(GUI_TEST_SOURCES ${DESKTOP_SOURCES})
+        list(FILTER GUI_TEST_SOURCES EXCLUDE REGEX "/app/main[.]cpp$")
+        add_library(FASTagramTestScreens OBJECT ${GUI_TEST_SOURCES})
+        target_link_libraries(FASTagramTestScreens PRIVATE FASTagramGraphics)
+        # Only the test copy captures labels and supplies input between rendered frames.
+        target_compile_definitions(FASTagramTestScreens PRIVATE WindowShouldClose=NextTestFrame
+            SetConfigFlags=SetTestWindowFlags DrawTextEx=CaptureTestText GetCharPressed=NextTestCharacter
+            BeginScissorMode=BeginTestClip EndScissorMode=EndTestClip)
+        add_executable(FASTagramGuiTests tests/gui.cpp tests/window_drop.cpp)
+        target_link_libraries(FASTagramGuiTests PRIVATE FASTagramTestScreens FASTagramGraphics)
+        add_test(NAME gui_workflows COMMAND FASTagramGuiTests "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+    endif()
 endif()
