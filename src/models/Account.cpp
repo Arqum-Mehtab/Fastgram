@@ -2,6 +2,7 @@
 #include "core/Error.h"
 #include "core/Reader.h"
 #include "core/RollNumber.h"
+#include "core/TextParser.h"
 #include "core/Writer.h"
 #include <algorithm>
 #include <random>
@@ -33,7 +34,8 @@ void Account::setRoll(std::string_view roll) {
 }
 void Account::initialize(Id id, std::string_view username, std::string_view display, std::string_view password, std::string_view roll) {
     if (!id) throw RuleError("An account requires an ID.");
-    if (password.size() < 8 || password.size() > 128 || !useful(password))
+    const auto length = textLength(password);
+    if (length < 8 || length > 128 || !useful(password))
         throw RuleError("Use a password with 8-128 characters.");
     setUsername(username);
     setRoll(roll);
@@ -44,9 +46,9 @@ void Account::initialize(Id id, std::string_view username, std::string_view disp
     id_ = id;
 }
 void Account::edit(std::string_view display, std::string_view bio, std::string_view avatar) {
-    if (display.size() > 48 || !useful(display) || display.find_first_of("\r\n\t") != std::string_view::npos)
+    if (textLength(display) > 48 || !useful(display) || display.find_first_of("\r\n\t") != std::string_view::npos)
         throw RuleError("Use a display name with 1-48 characters on one line.");
-    if (bio.size() > 240) throw RuleError("Bio is limited to 240 characters.");
+    if (textLength(bio) > 240) throw RuleError("Bio is limited to 240 characters.");
     if (avatar.size() > 160 || avatar.find_first_of("/\\:") != std::string_view::npos || avatar == "..")
         throw RuleError("Invalid managed avatar name.");
     display_ = display;
@@ -54,7 +56,7 @@ void Account::edit(std::string_view display, std::string_view bio, std::string_v
     avatar_ = avatar;
 }
 bool Account::authenticates(std::string_view password) const {
-    return allowsPasswordLogin() && password.size() <= 128 && demoHash(password, salt_) == hash_;
+    return allowsPasswordLogin() && password.size() <= 512 && demoHash(password, salt_) == hash_;
 }
 void Account::write(Writer& out) const {
     out.number(id_); out.wide(salt_); out.wide(hash_); out.flag(private_);
@@ -64,9 +66,9 @@ void Account::read(Reader& in) {
     id_ = in.number(); salt_ = in.wide(); hash_ = in.wide(); private_ = in.flag();
     if (!id_) throw DataError("Account ID cannot be zero");
     setUsername(in.text(24));
-    const auto display = in.text(48);
+    const auto display = in.text(48 * 4);
     setRoll(in.text(8));
-    const auto bio = in.text(240);
+    const auto bio = in.text(240 * 4);
     const auto avatar = in.text(160);
     edit(display, bio, avatar);
 }

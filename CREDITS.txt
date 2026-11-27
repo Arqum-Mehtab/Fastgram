@@ -1,0 +1,19 @@
+FASTagram credits
+=================
+
+resources/images/fastagram.png — Original FASTagram mark drawn with Pillow by OpenAI Codex for this project.
+resources/images/avatars/ayesha.png — Original fictional avatar drawn with Pillow by OpenAI Codex for this project.
+resources/images/avatars/hamza.png — Original fictional avatar drawn with Pillow by OpenAI Codex for this project.
+resources/images/avatars/robotics.png — Original fictional avatar drawn with Pillow by OpenAI Codex for this project.
+resources/images/art/Library at golden hour.png — Original campus illustration drawn with Pillow by OpenAI Codex.
+resources/images/art/Robotics lab workbench.png — Original campus illustration drawn with Pillow by OpenAI Codex.
+resources/images/art/Study notes and coffee.png — Original campus illustration drawn with Pillow by OpenAI Codex.
+src/ui/Icon.cpp — Original line icons drawn with raylib primitives for this project.
+resources/fonts/DejaVuSans.ttf — DejaVu Fonts project and Bitstream, redistributed under the terms in resources/fonts/LICENSE_DEJAVU.
+resources/fonts/DejaVuSans-Bold.ttf — DejaVu Fonts project and Bitstream, redistributed under the terms in resources/fonts/LICENSE_DEJAVU.
+vendor/raylib — raylib 6.5-dev workspace snapshot by Ramon Santamaria and contributors, zlib/libpng license. See vendor/raylib/LICENSE.
+vendor/raylib/src/external/glfw — GLFW bundled with raylib, zlib/libpng license. See its LICENSE.md.
+resources/wabbit_alpha.png — Legacy raylib-quickstart example asset, excluded from the FASTagram submission.
+
+The seeded accounts depict fictional local demo profiles. Pillow was used only
+to create PNG assets. It is not required to build or run the application.

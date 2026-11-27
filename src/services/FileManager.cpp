@@ -4,6 +4,7 @@
 #include "core/Time.h"
 #include "core/Writer.h"
 #include <fstream>
+#include <array>
 #include <sstream>
 #include <system_error>
 #ifdef _WIN32
@@ -20,6 +21,19 @@ namespace {
 constexpr std::uint32_t fileLimit = 128 * 1024 * 1024;
 constexpr std::uint32_t recordLimit = 4 * 1024 * 1024;
 constexpr std::uint32_t countLimit = 200000;
+constexpr std::array snapshotFiles{"config.txt", "users.dat", "users_index.txt", "follows.dat", "groups.dat",
+    "posts.dat", "comments.dat", "tags.txt", "messages.dat", "notifications.dat"};
+constexpr auto stagingName = ".fastagram-staging";
+constexpr auto committedName = ".fastagram-committed";
+constexpr auto appliedName = ".fastagram-applied";
+void removeSnapshot(const fs::path& directory) {
+    std::error_code ignored;
+    for (const auto* name : snapshotFiles) {
+        fs::remove(directory / name, ignored);
+        fs::remove(directory / (std::string(name) + ".tmp"), ignored);
+    }
+    fs::remove(directory, ignored);
+}
 void replace(const fs::path& source, const fs::path& target) {
 #ifdef _WIN32
     if (!MoveFileExW(source.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -147,5 +161,31 @@ std::string FileManager::preserve(const std::string& name) const {
         return copy;
     }
     throw DataError("Could not find an unused recovery file name for " + name);
+}
+bool FileManager::resumeSnapshot() const {
+    const auto pending = directory_ / committedName;
+    if (!fs::exists(pending)) return false;
+    const FileManager snapshot(pending);
+    for (const auto* name : snapshotFiles) {
+        if (!snapshot.exists(name)) throw DataError(std::string("Committed save is missing ") + name);
+    }
+    for (const auto* name : snapshotFiles) text(name, snapshot.readText(name));
+    const auto applied = directory_ / appliedName;
+    removeSnapshot(applied);
+    fs::rename(pending, applied);
+    removeSnapshot(applied);
+    return true;
+}
+void FileManager::writeSnapshot(const std::function<void(const FileManager&)>& prepare) const {
+    resumeSnapshot();
+    const auto path = directory_ / stagingName;
+    removeSnapshot(path);
+    const FileManager staging(path);
+    prepare(staging);
+    for (const auto* name : snapshotFiles) {
+        if (!staging.exists(name)) throw DataError(std::string("Incomplete staged save: ") + name);
+    }
+    fs::rename(path, directory_ / committedName);
+    resumeSnapshot();
 }
 }

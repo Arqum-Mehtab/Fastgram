@@ -5,6 +5,8 @@
 #include "models/AccountFactory.h"
 #include <algorithm>
 #include <sstream>
+#include <set>
+#include <tuple>
 
 namespace ftg {
 Id UserManager::create(AccountType type, std::string_view user, std::string_view display, std::string_view password, std::string_view roll) {
@@ -150,12 +152,17 @@ void UserManager::loadAccounts(const FileManager& files) {
 }
 void UserManager::loadRelations(const FileManager& files) {
     decltype(relations_) relations;
+    std::set<std::tuple<Id, Id, std::uint8_t>> unique;
     files.readRecords("follows.dat", [&](std::uint8_t tag, Reader& in) {
         if (tag < 1 || tag > 5) throw DataError("Unknown relation type");
         Relationship relation;
         relation.setKind(static_cast<Relation>(tag));
         relation.read(in);
-        if (get(relation.from()) && get(relation.to())) relations.push_back(relation);
+        if (get(relation.from()) && get(relation.to())) {
+            const auto type = tag == 2 ? std::uint8_t{1} : tag;
+            if (!unique.emplace(relation.from(), relation.to(), type).second) throw DataError("Duplicate relationship");
+            relations.push_back(relation);
+        }
     });
     relations_ = std::move(relations);
 }

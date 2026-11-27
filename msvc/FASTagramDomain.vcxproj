@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA902}</ProjectGuid>
+    <RootNamespace>FASTagramDomain</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset Condition="'$(PlatformToolset)' == ''">v143</PlatformToolset>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="FASTagram.Common.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <AdditionalIncludeDirectories>..\src;..\vendor\raylib\src;..\vendor\raylib\src\external\glfw\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="..\src\core\Error.h" />
+    <ClCompile Include="..\src\core\EventBus.cpp" />
+    <ClInclude Include="..\src\core\EventBus.h" />
+    <ClCompile Include="..\src\core\Reader.cpp" />
+    <ClInclude Include="..\src\core\Reader.h" />
+    <ClCompile Include="..\src\core\RollNumber.cpp" />
+    <ClInclude Include="..\src\core\RollNumber.h" />
+    <ClCompile Include="..\src\core\Serializable.cpp" />
+    <ClInclude Include="..\src\core\Serializable.h" />
+    <ClCompile Include="..\src\core\Session.cpp" />
+    <ClInclude Include="..\src\core\Session.h" />
+    <ClCompile Include="..\src\core\TextParser.cpp" />
+    <ClInclude Include="..\src\core\TextParser.h" />
+    <ClCompile Include="..\src\core\Theme.cpp" />
+    <ClInclude Include="..\src\core\Theme.h" />
+    <ClCompile Include="..\src\core\Time.cpp" />
+    <ClInclude Include="..\src\core\Time.h" />
+    <ClCompile Include="..\src\core\Writer.cpp" />
+    <ClInclude Include="..\src\core\Writer.h" />
+    <ClCompile Include="..\src\models\AcceptedNotification.cpp" />
+    <ClInclude Include="..\src\models\AcceptedNotification.h" />
+    <ClCompile Include="..\src\models\Account.cpp" />
+    <ClInclude Include="..\src\models\Account.h" />
+    <ClCompile Include="..\src\models\AccountFactory.cpp" />
+    <ClInclude Include="..\src\models\AccountFactory.h" />
+    <ClCompile Include="..\src\models\Admin.cpp" />
+    <ClInclude Include="..\src\models\Admin.h" />
+    <ClCompile Include="..\src\models\Badge.cpp" />
+    <ClInclude Include="..\src\models\Badge.h" />
+    <ClCompile Include="..\src\models\Bot.cpp" />
+    <ClInclude Include="..\src\models\Bot.h" />
+    <ClCompile Include="..\src\models\CarouselPost.cpp" />
+    <ClInclude Include="..\src\models\CarouselPost.h" />
+    <ClCompile Include="..\src\models\Comment.cpp" />
+    <ClInclude Include="..\src\models\Comment.h" />
+    <ClCompile Include="..\src\models\CommentNotification.cpp" />
+    <ClInclude Include="..\src\models\CommentNotification.h" />
+    <ClCompile Include="..\src\models\Conversation.cpp" />
+    <ClInclude Include="..\src\models\Conversation.h" />
+    <ClCompile Include="..\src\models\Faculty.cpp" />
+    <ClInclude Include="..\src\models\Faculty.h" />
+    <ClCompile Include="..\src\models\FirstPostBadge.cpp" />
+    <ClInclude Include="..\src\models\FirstPostBadge.h" />
+    <ClCompile Include="..\src\models\FollowNotification.cpp" />
+    <ClInclude Include="..\src\models\FollowNotification.h" />
+    <ClCompile Include="..\src\models\Group.cpp" />
+    <ClInclude Include="..\src\models\Group.h" />
+    <ClCompile Include="..\src\models\ImageMessage.cpp" />
+    <ClInclude Include="..\src\models\ImageMessage.h" />
+    <ClCompile Include="..\src\models\LikeNotification.cpp" />
+    <ClInclude Include="..\src\models\LikeNotification.h" />
+    <ClCompile Include="..\src\models\Likeable.cpp" />
+    <ClInclude Include="..\src\models\Likeable.h" />
+    <ClCompile Include="..\src\models\LostFoundPost.cpp" />
+    <ClInclude Include="..\src\models\LostFoundPost.h" />
+    <ClCompile Include="..\src\models\Message.cpp" />
+    <ClInclude Include="..\src\models\Message.h" />
+    <ClCompile Include="..\src\models\MessageNotification.cpp" />
+    <ClInclude Include="..\src\models\MessageNotification.h" />
+    <ClCompile Include="..\src\models\NoticeNotification.cpp" />
+    <ClInclude Include="..\src\models\NoticeNotification.h" />
+    <ClCompile Include="..\src\models\NoticePost.cpp" />
+    <ClInclude Include="..\src\models\NoticePost.h" />
+    <ClCompile Include="..\src\models\Notification.cpp" />
+    <ClInclude Include="..\src\models\Notification.h" />
+    <ClCompile Include="..\src\models\NotificationFactory.cpp" />
+    <ClInclude Include="..\src\models\NotificationFactory.h" />
+    <ClCompile Include="..\src\models\PhotoPost.cpp" />
+    <ClInclude Include="..\src\models\PhotoPost.h" />
+    <ClCompile Include="..\src\models\PollPost.cpp" />
+    <ClInclude Include="..\src\models\PollPost.h" />
+    <ClCompile Include="..\src\models\Post.cpp" />
+    <ClInclude Include="..\src\models\Post.h" />
+    <ClCompile Include="..\src\models\PostFactory.cpp" />
+    <ClInclude Include="..\src\models\PostFactory.h" />
+    <ClCompile Include="..\src\models\Relationship.cpp" />
+    <ClInclude Include="..\src\models\Relationship.h" />
+    <ClCompile Include="..\src\models\ReplyNotification.cpp" />
+    <ClInclude Include="..\src\models\ReplyNotification.h" />
+    <ClCompile Include="..\src\models\RequestNotification.cpp" />
+    <ClInclude Include="..\src\models\RequestNotification.h" />
+    <ClCompile Include="..\src\models\Society.cpp" />
+    <ClInclude Include="..\src\models\Society.h" />
+    <ClCompile Include="..\src\models\Streak.cpp" />
+    <ClInclude Include="..\src\models\Streak.h" />
+    <ClCompile Include="..\src\models\StreakBadge.cpp" />
+    <ClInclude Include="..\src\models\StreakBadge.h" />
+    <ClCompile Include="..\src\models\Student.cpp" />
+    <ClInclude Include="..\src\models\Student.h" />
+    <ClCompile Include="..\src\models\TextMessage.cpp" />
+    <ClInclude Include="..\src\models\TextMessage.h" />
+    <ClCompile Include="..\src\models\TextPost.cpp" />
+    <ClInclude Include="..\src\models\TextPost.h" />
+    <ClCompile Include="..\src\services\ChatManager.cpp" />
+    <ClInclude Include="..\src\services\ChatManager.h" />
+    <ClCompile Include="..\src\services\DeletePostAction.cpp" />
+    <ClInclude Include="..\src\services\DeletePostAction.h" />
+    <ClCompile Include="..\src\services\FeedOrder.cpp" />
+    <ClInclude Include="..\src\services\FeedOrder.h" />
+    <ClCompile Include="..\src\services\FileManager.cpp" />
+    <ClInclude Include="..\src\services\FileManager.h" />
+    <ClCompile Include="..\src\services\GroupManager.cpp" />
+    <ClInclude Include="..\src\services\GroupManager.h" />
+    <ClCompile Include="..\src\services\NotificationManager.cpp" />
+    <ClInclude Include="..\src\services\NotificationManager.h" />
+    <ClCompile Include="..\src\services\PostManager.cpp" />
+    <ClInclude Include="..\src\services\PostManager.h" />
+    <ClCompile Include="..\src\services\SearchEngine.cpp" />
+    <ClInclude Include="..\src\services\SearchEngine.h" />
+    <ClCompile Include="..\src\services\UserManager.cpp" />
+    <ClInclude Include="..\src\services\UserManager.h" />
+    <ClCompile Include="..\src\services\Workspace.cpp" />
+    <ClInclude Include="..\src\services\Workspace.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

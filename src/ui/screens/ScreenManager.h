@@ -15,6 +15,7 @@ public:
     void select(Tab tab);
     void push(std::unique_ptr<Screen> screen);
     void back();
+    void clear();
     void apply();
     Screen& current() const;
     bool active() const { return active_; }
@@ -31,5 +32,10 @@ private:
     Tab tab_ = Tab::Home;
     Tab nextTab_ = Tab::Home;
     bool active_ = false;
+public:
+    bool hasTab(Tab tab) const { return tabs_.at(static_cast<unsigned>(tab)) != nullptr; }
+    unsigned revision() const { return revision_; }
+private:
+    unsigned revision_ = 0;
 };
 }

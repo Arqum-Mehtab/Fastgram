@@ -1,0 +1,36 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31912.275
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "FASTagram", "msvc\FASTagram.vcxproj", "{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA901}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "FASTagramDomain", "msvc\FASTagramDomain.vcxproj", "{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA902}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "FASTagramRaylib", "msvc\FASTagramRaylib.vcxproj", "{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA903}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "FASTagramTests", "msvc\FASTagramTests.vcxproj", "{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA904}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA901}.Debug|x64.ActiveCfg = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA901}.Debug|x64.Build.0 = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA901}.Release|x64.ActiveCfg = Release|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA901}.Release|x64.Build.0 = Release|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA902}.Debug|x64.ActiveCfg = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA902}.Debug|x64.Build.0 = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA902}.Release|x64.ActiveCfg = Release|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA902}.Release|x64.Build.0 = Release|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA903}.Debug|x64.ActiveCfg = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA903}.Debug|x64.Build.0 = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA903}.Release|x64.ActiveCfg = Release|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA903}.Release|x64.Build.0 = Release|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA904}.Debug|x64.ActiveCfg = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA904}.Debug|x64.Build.0 = Debug|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA904}.Release|x64.ActiveCfg = Release|x64
+		{3D9F4D25-B5ED-41D3-A4D3-7D5A6C3AA904}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+EndGlobal

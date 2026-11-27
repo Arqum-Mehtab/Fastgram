@@ -27,6 +27,8 @@ public:
     std::string readText(const std::string& name) const;
     void appendActivity(std::string_view message) const;
     std::string preserve(const std::string& name) const;
+    bool resumeSnapshot() const;
+    void writeSnapshot(const std::function<void(const FileManager&)>& prepare) const;
 private:
     std::filesystem::path directory_;
 };

@@ -400,6 +400,10 @@ build_files
 raylib-master
 Makefile
 /*.sln
+!/FASTagram.sln
+/data/*
+!/data/README.txt
+/FASTagram-submission.zip
 
 # Vi and Vim
 *.swp

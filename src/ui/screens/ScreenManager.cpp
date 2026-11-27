@@ -15,8 +15,10 @@ void ScreenManager::push(std::unique_ptr<Screen> screen) {
     change_ = Change::Push;
 }
 void ScreenManager::back() { change_ = Change::Back; }
+void ScreenManager::clear() { details_.clear(); nextDetail_.reset(); entry_.reset(); for (auto& tab : tabs_) tab.reset(); }
 
 void ScreenManager::apply() {
+    if (change_ != Change::None) ++revision_;
     switch (change_) {
     case Change::None: break;
     case Change::Push: details_.push_back(std::move(nextDetail_)); break;
@@ -30,9 +32,9 @@ void ScreenManager::apply() {
 }
 
 Screen& ScreenManager::current() const {
-    const auto* screen = hasDetail() ? details_.back().get() :
+    auto* screen = hasDetail() ? details_.back().get() :
         (active_ ? tabs_.at(static_cast<unsigned>(tab_)).get() : entry_.get());
     if (!screen) throw std::logic_error("The requested FASTagram screen was not registered");
-    return hasDetail() ? *details_.back() : (active_ ? *tabs_.at(static_cast<unsigned>(tab_)) : *entry_);
+    return *screen;
 }
 }
