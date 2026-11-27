@@ -12,8 +12,8 @@
 | Phase | Scope | State |
 | --- | --- | --- |
 | 0 | CMake, Windows window, custom controls, screen ownership, startup | Debug x64 built and launched for four frames. SDK 10.0.22621, OpenGL 3.3. |
-| 1 | Account model, validation, FTG1 storage, isolated tests | In progress |
-| 2 | Authentication, session, profile and privacy | Pending |
+| 1 | Account model, validation, FTG1 storage, isolated tests | Debug x64 built. CTest account_storage passed, including invalid tags, truncated records and derived account round trips. |
+| 2 | Authentication, session, profile and privacy | In progress |
 | 3 | Posts, filters, crop and managed images | Pending |
 | 4 | Feed, Explore, search and social graph | Pending |
 | 5 | Comments, likes, notifications and undo | Pending |
