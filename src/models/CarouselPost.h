@@ -1,18 +1,49 @@
 #pragma once
 #include "Post.h"
-namespace ftg {
-class CarouselPost final : public Post {
+#include <cstring>
+#include <stdexcept>
+using namespace std;
+
+class CarouselPost final : public Post
+{
 public:
-    PostType type() const override { return PostType::Carousel; }
-    const char* kind() const override { return "Carousel"; }
-    const std::vector<std::string>& images() const override { return images_; }
-    const std::string& operator[](std::size_t index) const { return images_.at(index); }
+    ~CarouselPost() override;
+    CarouselPost() = default;
+    CarouselPost(const CarouselPost& otherPost);
+    CarouselPost& operator=(const CarouselPost& otherPost);
+
+    PostType type() const override
+    {
+        return POST_CAROUSEL;
+    }
+    const char* kind() const override
+    {
+        return "Carousel";
+    }
+    const string* images(size_t& count) const override
+    {
+        count = slideImageCount;
+        return slideImageKeys;
+    }
+    const string& operator[](size_t slideIndex) const
+    {
+        if (slideIndex >= slideImageCount || slideImageKeys == nullptr)
+        {
+            throw out_of_range("Carousel slide index out of range.");
+        }
+        return slideImageKeys[slideIndex];
+    }
+
 protected:
-    bool needsCaption() const override { return false; }
-    void setContent(const PostDraft& data) override;
-    void writeContent(Writer& out) const override;
-    void readContent(Reader& in) override;
+    bool needsCaption() const override
+    {
+        return false;
+    }
+    void setContent(const PostDraft& draftData) override;
+    void writeContent(Writer& outputWriter) const override;
+    void readContent(Reader& inputReader) override;
+
 private:
-    std::vector<std::string> images_;
+    string* slideImageKeys = nullptr;
+    size_t slideImageCount = 0;
 };
-}

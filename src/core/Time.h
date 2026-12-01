@@ -2,18 +2,31 @@
 #include <cstdint>
 #include <string>
 
-namespace ftg {
 class Time {
 public:
-    explicit Time(std::int64_t seconds = 0) : seconds_(seconds) {}
+     Time(std::int64_t initialSeconds = 0) : totalSeconds(initialSeconds) {}
+
     static Time now();
-    std::int64_t seconds() const { return seconds_; }
-    std::string label(Time relativeTo = now()) const;
+
+    std::int64_t seconds() const {
+        return totalSeconds;
+    }
+
+    std::string label(Time relativeTime = now()) const;
     std::string dateTime() const;
-    friend bool operator<(Time a, Time b) { return a.seconds_ < b.seconds_; }
-    friend bool operator==(Time a, Time b) { return a.seconds_ == b.seconds_; }
-    friend std::int64_t operator-(Time a, Time b) { return a.seconds_ - b.seconds_; }
+
+    friend bool operator<(Time firstTime, Time secondTime) {
+        return firstTime.totalSeconds < secondTime.totalSeconds;
+    }
+
+    friend bool operator==(Time firstTime, Time secondTime) {
+        return firstTime.totalSeconds == secondTime.totalSeconds;
+    }
+
+    friend std::int64_t operator-(Time firstTime, Time secondTime) {
+        return firstTime.totalSeconds - secondTime.totalSeconds;
+    }
+
 private:
-    std::int64_t seconds_;
+    std::int64_t totalSeconds;
 };
-}

@@ -1,7 +1,6 @@
 #pragma once
 #include "core/Serializable.h"
 
-namespace ftg {
 enum class AccountType : std::uint8_t { Student = 1, Faculty, Society, Admin, Bot };
 class Account : public Serializable {
 public:
@@ -10,7 +9,7 @@ public:
     virtual bool canNotice() const { return false; }
     virtual bool canDeletePost(Id owner) const;
     virtual bool allowsPasswordLogin() const { return true; }
-    virtual std::string response(std::string_view) const { return {}; }
+    virtual std::string response(const std::string&) const { return {}; }
     std::uint8_t tag() const override { return static_cast<std::uint8_t>(type()); }
     Id id() const override { return id_; }
     const std::string& username() const { return username_; }
@@ -21,17 +20,17 @@ public:
     bool isPrivate() const { return private_; }
     bool canShowContent(bool owner, bool approved) const { return owner || !private_ || approved; }
     void setPrivate(bool value) { private_ = value; }
-    void initialize(Id id, std::string_view username, std::string_view display, std::string_view password, std::string_view roll);
-    void edit(std::string_view display, std::string_view bio, std::string_view avatar);
-    bool authenticates(std::string_view password) const;
+    void initialize(Id id, const std::string& username, const std::string& display, const std::string& password, const std::string& roll);
+    void edit(const std::string& display, const std::string& bio, const std::string& avatar);
+    bool authenticates(const std::string& password) const;
     void write(Writer& out) const override;
     void read(Reader& in) override;
 private:
-    void setUsername(std::string_view username);
-    void setRoll(std::string_view roll);
+    void setUsername(const std::string& username);
+    void setRoll(const std::string& roll);
     Id id_ = 0;
     std::string username_, display_, roll_, bio_, avatar_;
     std::uint64_t salt_ = 0, hash_ = 0;
     bool private_ = false;
 };
-}
+

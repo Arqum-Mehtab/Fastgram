@@ -2,7 +2,7 @@
 #include "Likeable.h"
 #include "core/Time.h"
 
-namespace ftg {
+
 class Comment final : public Serializable, public Likeable {
 public:
     Comment() = default;
@@ -22,4 +22,4 @@ private:
     std::string text_;
     Time time_;
 };
-}
+

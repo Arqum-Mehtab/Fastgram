@@ -1,10 +1,9 @@
 #pragma once
 #include "Post.h"
 
-namespace ftg {
 class LostFoundPost final : public Post {
 public:
-    PostType type() const override { return PostType::LostFound; }
+    PostType type() const override { return PostType::POST_LOST_FOUND; }
     const char* kind() const override { return found_ ? "Found item" : "Lost item"; }
     std::string title() const override { return title_; }
     std::string state() const override { return (claimed_ ? "Claimed" : "Open") + std::string(" / ") + place_; }
@@ -19,4 +18,4 @@ private:
     std::string title_, place_;
     bool found_ = false, claimed_ = false;
 };
-}
+

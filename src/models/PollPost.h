@@ -1,23 +1,43 @@
 #pragma once
 #include "Post.h"
-#include <map>
+#include <cstddef>
+#include <cstdint>
+#include <string>
 
-namespace ftg {
+using namespace std;
+
+struct PollVote {
+    Id userId = 0;
+    uint8_t optionIndex = 0;
+};
+
 class PollPost final : public Post {
 public:
-    PostType type() const override { return PostType::Poll; }
+    PollPost() = default;
+    ~PollPost() override;
+    PollPost(const PollPost& other);
+    PollPost& operator=(const PollPost& other);
+
+    PostType type() const override { return PostType::POST_POLL; }
     const char* kind() const override { return "Poll"; }
-    const std::vector<std::string>& options() const override { return options_; }
-    std::size_t votes(std::size_t option) const override;
-    bool voted(Id user) const override { return votes_.count(user) != 0; }
-    void vote(Id user, std::size_t option) override;
-    void removeVoter(Id user) override { votes_.erase(user); }
+    const string* options(size_t& count) const override {
+        count = optionCount_;
+        return options_;
+    }
+    size_t votes(size_t option) const override;
+    bool voted(Id user) const override;
+    void vote(Id user, size_t option) override;
+    void removeVoter(Id user) override;
+
 protected:
     void setContent(const PostDraft& data) override;
     void writeContent(Writer& out) const override;
     void readContent(Reader& in) override;
+
 private:
-    std::vector<std::string> options_;
-    std::map<Id, std::uint8_t> votes_;
+    string* options_ = nullptr;
+    size_t optionCount_ = 0;
+
+    PollVote* votes_ = nullptr;
+    size_t voteCount_ = 0;
 };
-}

@@ -1,21 +1,24 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-namespace ftg {
+using namespace std;
+
 class Reader {
 public:
-    explicit Reader(std::string_view bytes) : bytes_(bytes) {}
-    std::uint8_t byte();
-    std::uint32_t number();
-    std::uint64_t wide();
+    explicit Reader(string_view inputBytes) : remainingBytes(inputBytes) {}
+
+    uint8_t byte();
+    uint32_t number();
+    uint64_t wide();
     bool flag();
-    std::uint32_t count(std::uint32_t maximum);
-    std::string text(std::uint32_t maximum = 1024 * 1024);
-    std::string_view raw(std::size_t length);
+    uint32_t count(uint32_t maxAllowedCount);
+    string text(uint32_t maxAllowedLength = 1024 * 1024);
+    string_view raw(size_t byteLength);
     void finish() const;
+
 private:
-    std::string_view bytes_;
+    string_view remainingBytes;
 };
-}

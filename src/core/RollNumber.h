@@ -2,7 +2,6 @@
 #include <string>
 #include <string_view>
 
-namespace ftg {
 std::string lower(std::string_view value);
 
 class RollNumber {
@@ -13,4 +12,4 @@ public:
 private:
     std::string value_;
 };
-}
+

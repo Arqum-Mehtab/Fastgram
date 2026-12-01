@@ -34,7 +34,7 @@ void Application::seedImages() {
         const auto& owner = *data_.users.named(username);
         const auto original = ImageStore::load(path);
         PostDraft draft;
-        draft.type = PostType::Photo;
+        draft.type = PostType::POST_PHOTO;
         draft.caption = caption;
         draft.images.push_back(ui_.images.save(ImageFolder::Posts, ImageStore::square(original, .5f, .5f, 1, 1080)));
         data_.posts.create(owner.id(), draft);

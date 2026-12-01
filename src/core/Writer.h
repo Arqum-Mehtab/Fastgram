@@ -3,17 +3,24 @@
 #include <string>
 #include <string_view>
 
-namespace ftg {
+using namespace std;
+
 class Writer {
 public:
-    void byte(std::uint8_t value);
-    void number(std::uint32_t value);
-    void wide(std::uint64_t value);
-    void flag(bool value) { byte(value ? 1 : 0); }
-    void text(std::string_view value);
-    void raw(std::string_view value) { bytes_.append(value); }
-    const std::string& bytes() const { return bytes_; }
+    void byte(uint8_t byteValue);
+    void number(uint32_t numberValue);
+    void wide(uint64_t wideValue);
+    void flag(bool flagValue) {
+        byte(flagValue ? 1 : 0);
+    }
+    void text(string_view textValue);
+    void raw(string_view rawSlice) {
+        bufferBytes.append(rawSlice);
+    }
+    const string& bytes() const {
+        return bufferBytes;
+    }
+
 private:
-    std::string bytes_;
+    string bufferBytes;
 };
-}

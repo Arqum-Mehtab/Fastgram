@@ -1,5 +1,5 @@
 #include "TextPost.h"
-namespace ftg {
-PostType TextPost::type() const { return PostType::Text; }
+
+PostType TextPost::type() const { return PostType::POST_TEXT; }
 const char* TextPost::kind() const { return "Text"; }
-}
+

@@ -3,42 +3,94 @@
 #include "core/Reader.h"
 #include "core/TextParser.h"
 #include "core/Writer.h"
-#include <algorithm>
-#include <set>
+#include <cstddef>
+#include <cstdint>
+#include <string>
 
-namespace ftg {
+using namespace std;
+
+PollPost::~PollPost() {
+    delete[] options_;
+    delete[] votes_;
+}
+
+PollPost::PollPost(const PollPost& other)
+    : Post(other) {
+    try {
+        if (other.optionCount_ > 0) {
+            options_ = new string[other.optionCount_];
+            optionCount_ = other.optionCount_;
+            for (size_t i = 0; i < optionCount_; ++i) {
+                options_[i] = other.options_[i];
+            }
+        }
+        if (other.voteCount_ > 0) {
+            votes_ = new PollVote[other.voteCount_];
+            voteCount_ = other.voteCount_;
+            for (size_t i = 0; i < voteCount_; ++i) {
+                votes_[i] = other.votes_[i];
+            }
+        }
+    }
+    catch (...) {
+        delete[] options_;
+        delete[] votes_;
+        options_ = nullptr;
+        optionCount_ = 0;
+        votes_ = nullptr;
+        voteCount_ = 0;
+        throw;
+    }
+}
+
+PollPost& PollPost::operator=(const PollPost& other) {
+    if (this == &other) {
+        return *this;
+    }
+    Post::operator=(other);
+    string* copiedOptions = other.optionCount_ > 0 ? new string[other.optionCount_] : nullptr;
+    PollVote* copiedVotes = nullptr;
+
+        for (size_t i = 0; i < other.optionCount_; ++i) {
+            copiedOptions[i] = other.options_[i];
+        }
+        if (other.voteCount_ > 0) {
+            copiedVotes = new PollVote[other.voteCount_];
+            for (size_t i = 0; i < other.voteCount_; ++i) {
+                copiedVotes[i] = other.votes_[i];
+            }
+        }
+    
+  
+        delete[] copiedOptions;
+        delete[] copiedVotes;
+        throw;
+    
+    delete[] options_;
+    delete[] votes_;
+    options_ = copiedOptions;
+    optionCount_ = other.optionCount_;
+    votes_ = copiedVotes;
+    voteCount_ = other.voteCount_;
+    return *this;
+}
+
 void PollPost::setContent(const PostDraft& data) {
-    if (data.options.size() < 2 || data.options.size() > 4) throw RuleError("Enter two to four poll options.");
-    std::set<std::string> seen;
-    for (const auto& option : data.options) {
-        if (textLength(option) > 64 || option.find_first_not_of(" \t\r\n") == std::string::npos ||
-            !seen.insert(option).second) throw RuleError("Poll options must be distinct and 1-64 characters.");
+    if (data.optionCount < 2 || data.optionCount > 4 || !data.options) {
+        throw RuleError("Enter two to four poll options.");
     }
-    options_ = data.options;
-}
-std::size_t PollPost::votes(std::size_t option) const {
-    return static_cast<std::size_t>(std::count_if(votes_.begin(), votes_.end(),
-        [option](const auto& vote) { return vote.second == option; }));
-}
-void PollPost::vote(Id user, std::size_t option) {
-    if (!user || option >= options_.size()) throw RuleError("Select a valid poll option.");
-    if (!votes_.emplace(user, static_cast<std::uint8_t>(option)).second) throw RuleError("You already voted.");
-}
-void PollPost::writeContent(Writer& out) const {
-    out.number(static_cast<std::uint32_t>(options_.size()));
-    for (const auto& value : options_) out.text(value);
-    out.number(static_cast<std::uint32_t>(votes_.size()));
-    for (const auto& item : votes_) { out.number(item.first); out.byte(item.second); }
-}
-void PollPost::readContent(Reader& in) {
-    PostDraft data;
-    const auto numOptions = in.count(4);
-    for (std::uint32_t i = 0; i < numOptions; ++i) data.options.push_back(in.text(64 * 4));
-    setContent(data);
-    const auto numVotes = in.count(200000);
-    for (std::uint32_t i = 0; i < numVotes; ++i) {
-        const auto user = in.number();
-        vote(user, in.byte());
+    for (size_t i = 0; i < data.optionCount; ++i) {
+        const string& option = data.options[i];
+        if (textLength(option) > 64 || option.find_first_not_of(" \t\r\n") == string::npos) {
+            throw RuleError("Poll options must be distinct and 1-64 characters.");
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (data.options[j] == option) {
+                throw RuleError("Poll options must be distinct and 1-64 characters.");
+            }
+        }
     }
-}
-}
+    string* nextOptions = new string[data.optionCount];
+    for (size_t i = 0; i < data.optionCount; ++i) {
+        nextOptions[i] = data.options[i];
+    }

@@ -3,7 +3,7 @@
 #include "core/Reader.h"
 #include "core/TextParser.h"
 #include "core/Writer.h"
-namespace ftg {
+
 void LostFoundPost::claim(Id actor) {
     if (!canClaim(actor)) throw RuleError("Only the author can mark an open item as claimed.");
     claimed_ = true;
@@ -23,4 +23,4 @@ void LostFoundPost::readContent(Reader& in) {
     setContent(data);
     claimed_ = in.flag();
 }
-}
+

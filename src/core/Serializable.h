@@ -3,7 +3,6 @@
 #include <string>
 #include <string_view>
 
-namespace ftg {
 using Id = std::uint32_t;
 class Writer;
 class Reader;
@@ -16,4 +15,4 @@ public:
     virtual void write(Writer& out) const = 0;
     virtual void read(Reader& in) = 0;
 };
-}
+

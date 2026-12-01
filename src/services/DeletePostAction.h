@@ -1,6 +1,5 @@
 #pragma once
 #include "core/Serializable.h"
-namespace ftg {
 class DeletePostAction {
 public:
     DeletePostAction(Id actor, double start) : actor_(actor), deadline_(start + 5.) {}
@@ -10,4 +9,4 @@ private:
     Id actor_;
     double deadline_;
 };
-}
+

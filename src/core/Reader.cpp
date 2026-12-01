@@ -1,11 +1,10 @@
 #include "Reader.h"
 #include "Error.h"
 
-namespace ftg {
 std::string_view Reader::raw(std::size_t length) {
-    if (length > bytes_.size()) throw DataError("Truncated binary record");
-    const auto value = bytes_.substr(0, length);
-    bytes_.remove_prefix(length);
+    if (length > remainingBytes.size()) throw DataError("Truncated binary record");
+    const auto value = remainingBytes.substr(0, length);
+    remainingBytes.remove_prefix(length);
     return value;
 }
 std::uint8_t Reader::byte() { return static_cast<std::uint8_t>(raw(1)[0]); }
@@ -30,5 +29,5 @@ std::uint32_t Reader::count(std::uint32_t maximum) {
     return value;
 }
 std::string Reader::text(std::uint32_t maximum) { return std::string(raw(count(maximum))); }
-void Reader::finish() const { if (!bytes_.empty()) throw DataError("Unexpected bytes at end of record"); }
-}
+void Reader::finish() const { if (!remainingBytes.empty()) throw DataError("Unexpected bytes at end of record"); }
+

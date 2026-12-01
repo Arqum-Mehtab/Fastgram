@@ -4,72 +4,123 @@
 #include "core/RollNumber.h"
 #include "core/TextParser.h"
 #include "core/Writer.h"
-#include <algorithm>
-#include <random>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <string>
 
-namespace ftg {
-namespace {
-std::uint64_t demoHash(std::string_view password, std::uint64_t salt) {
-    auto hash = 14695981039346656037ull ^ salt;
-    for (unsigned round = 0; round < 2048; ++round) {
-        for (unsigned char c : password) hash = (hash ^ c) * 1099511628211ull;
-        hash = (hash ^ (salt >> (round % 64))) * 1099511628211ull;
+using namespace std;
+
+uint64_t computeSaltedHash(const string& passwordText, uint64_t saltValue) {
+    uint64_t rollingHash = 14695981039346656037ull ^ saltValue;
+    for (unsigned roundIndex = 0; roundIndex < 2048; ++roundIndex) {
+        for (unsigned char characterByte : passwordText) {
+            rollingHash = (rollingHash ^ characterByte) * 1099511628211ull;
+        }
+        rollingHash = (rollingHash ^ (saltValue >> (roundIndex % 64))) * 1099511628211ull;
     }
-    return hash;
+    return rollingHash;
 }
-bool useful(std::string_view value) {
-    return value.find_first_not_of(" \t\r\n") != std::string_view::npos;
+
+uint64_t generateSalt() {
+    static uint64_t counter = 0;
+    uint64_t seed = static_cast<uint64_t>(time(nullptr));
+    seed ^= static_cast<uint64_t>(clock()) << 21;
+    seed ^= reinterpret_cast<uintptr_t>(&seed);
+    seed += (++counter) * 0x9e3779b97f4a7c15ull;
+    seed = (seed ^ (seed >> 30)) * 0xbf58476d1ce4e5b9ull;
+    seed = (seed ^ (seed >> 27)) * 0x94d049bb133111ebull;
+    return seed ^ (seed >> 31);
 }
+
+bool hasVisibleCharacters(const string& textValue) {
+    return textValue.find_first_not_of(" \t\r\n") != string::npos;
 }
-bool Account::canDeletePost(Id owner) const { return id_ == owner; }
-void Account::setUsername(std::string_view username) {
-    const auto normalized = lower(username);
-    if (normalized.size() < 3 || normalized.size() > 24 ||
-        normalized.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.") != std::string::npos)
+
+bool Account::canDeletePost(Id postOwnerId) const {
+    return id_ == postOwnerId;
+}
+
+void Account::setUsername(const string& usernameInput) {
+    const string normalizedName = lower(usernameInput);
+    if (normalizedName.size() < 3 || normalizedName.size() > 24 ||
+        normalizedName.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.") != string::npos) {
         throw RuleError("Username must be 3-24 letters, digits, dots or underscores.");
-    username_ = normalized;
+    }
+    username_ = normalizedName;
 }
-void Account::setRoll(std::string_view roll) {
-    roll_ = type() == AccountType::Student ? RollNumber(roll).value() : std::string{};
+
+void Account::setRoll(const string& rollInput) {
+    roll_ = type() == AccountType::Student ? RollNumber(rollInput).value() : string{};
 }
-void Account::initialize(Id id, std::string_view username, std::string_view display, std::string_view password, std::string_view roll) {
-    if (!id) throw RuleError("An account requires an ID.");
-    const auto length = textLength(password);
-    if (length < 8 || length > 128 || !useful(password))
+
+void Account::initialize(
+    Id newAccountId,
+    const string& usernameInput,
+    const string& displayInput,
+    const string& passwordInput,
+    const string& rollInput
+) {
+    if (!newAccountId) {
+        throw RuleError("An account requires an ID.");
+    }
+    const size_t passwordLength = textLength(passwordInput);
+    if (passwordLength < 8 || passwordLength > 128 || !hasVisibleCharacters(passwordInput)) {
         throw RuleError("Use a password with 8-128 characters.");
-    setUsername(username);
-    setRoll(roll);
-    edit(display, {}, {});
-    std::random_device random;
-    salt_ = (static_cast<std::uint64_t>(random()) << 32) | random();
-    hash_ = demoHash(password, salt_);
-    id_ = id;
+    }
+    setUsername(usernameInput);
+    setRoll(rollInput);
+    edit(displayInput, {}, {});
+    salt_ = generateSalt();
+    hash_ = computeSaltedHash(passwordInput, salt_);
+    id_ = newAccountId;
 }
-void Account::edit(std::string_view display, std::string_view bio, std::string_view avatar) {
-    if (textLength(display) > 48 || !useful(display) || display.find_first_of("\r\n\t") != std::string_view::npos)
+
+void Account::edit(const string& displayInput, const string& bioInput, const string& avatarInput) {
+    if (textLength(displayInput) > 48 || !hasVisibleCharacters(displayInput) ||
+        displayInput.find_first_of("\r\n\t") != string::npos) {
         throw RuleError("Use a display name with 1-48 characters on one line.");
-    if (textLength(bio) > 240) throw RuleError("Bio is limited to 240 characters.");
-    if (avatar.size() > 160 || avatar.find_first_of("/\\:") != std::string_view::npos || avatar == "..")
+    }   
+    if (textLength(bioInput) > 240) {
+        throw RuleError("Bio is limited to 240 characters.");
+    }
+    if (avatarInput.size() > 160 || avatarInput.find_first_of("/\\:") != string::npos || avatarInput == "..") {
         throw RuleError("Invalid managed avatar name.");
-    display_ = display;
-    bio_ = bio;
-    avatar_ = avatar;
+    }
+    display_ = displayInput;
+    bio_ = bioInput;
+    avatar_ = avatarInput;
 }
-bool Account::authenticates(std::string_view password) const {
-    return allowsPasswordLogin() && password.size() <= 512 && demoHash(password, salt_) == hash_;
+
+bool Account::authenticates(const string& passwordInput) const {
+    return allowsPasswordLogin() && passwordInput.size() <= 512 &&
+        computeSaltedHash(passwordInput, salt_) == hash_;
 }
-void Account::write(Writer& out) const {
-    out.number(id_); out.wide(salt_); out.wide(hash_); out.flag(private_);
-    out.text(username_); out.text(display_); out.text(roll_); out.text(bio_); out.text(avatar_);
+
+void Account::write(Writer& outputWriter) const {
+    outputWriter.number(id_);
+    outputWriter.wide(salt_);
+    outputWriter.wide(hash_);
+    outputWriter.flag(private_);
+    outputWriter.text(username_);
+    outputWriter.text(display_);
+    outputWriter.text(roll_);
+    outputWriter.text(bio_);
+    outputWriter.text(avatar_);
 }
-void Account::read(Reader& in) {
-    id_ = in.number(); salt_ = in.wide(); hash_ = in.wide(); private_ = in.flag();
-    if (!id_) throw DataError("Account ID cannot be zero");
-    setUsername(in.text(24));
-    const auto display = in.text(48 * 4);
-    setRoll(in.text(8));
-    const auto bio = in.text(240 * 4);
-    const auto avatar = in.text(160);
-    edit(display, bio, avatar);
-}
+
+void Account::read(Reader& inputReader) {
+    id_ = inputReader.number();
+    salt_ = inputReader.wide();
+    hash_ = inputReader.wide();
+    private_ = inputReader.flag();
+    if (!id_) {
+        throw DataError("Account ID cannot be zero");
+    }
+    setUsername(inputReader.text(24));
+    const string loadedDisplayName = inputReader.text(48 * 4);
+    setRoll(inputReader.text(8));
+    const string loadedBio = inputReader.text(240 * 4);
+    const string loadedAvatar = inputReader.text(160);
+    edit(loadedDisplayName, loadedBio, loadedAvatar);
 }

@@ -4,42 +4,84 @@
 #include <cctype>
 #include <cstdint>
 
-namespace ftg {
+using namespace std;
+
 namespace {
-bool word(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
+
+    bool isWordCharacter(char currentChar) {
+        return isalnum(static_cast<unsigned char>(currentChar)) != 0 || currentChar == '_';
+    }
+
 }
-std::size_t textLength(std::string_view text) {
-    std::size_t count = 0;
-    for (std::size_t i = 0; i < text.size(); ++count) {
-        const auto first = static_cast<unsigned char>(text[i++]);
-        if (first && first < 0x80) continue;
-        const unsigned more = first >= 0xc2 && first <= 0xdf ? 1 :
-            first >= 0xe0 && first <= 0xef ? 2 : first >= 0xf0 && first <= 0xf4 ? 3 : 0;
-        if (!more || text.size() - i < more) throw RuleError("Enter valid UTF-8 text.");
-        const std::uint32_t minimum = more == 1 ? 0x80 : more == 2 ? 0x800 : 0x10000;
-        std::uint32_t code = first & (0x7fu >> (more + 1));
-        for (unsigned n = 0; n < more; ++n) {
-            const auto next = static_cast<unsigned char>(text[i++]);
-            if ((next & 0xc0) != 0x80) throw RuleError("Enter valid UTF-8 text.");
-            code = (code << 6) | (next & 0x3fu);
+
+size_t textLength(string_view inputText) {
+    size_t codePointCount = 0;
+    for (size_t byteIndex = 0; byteIndex < inputText.size(); ++codePointCount) {
+        const auto leadingByte = static_cast<unsigned char>(inputText[byteIndex++]);
+        if (leadingByte && leadingByte < 0x80) {
+            continue;
         }
-        if (code < minimum || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
+        const unsigned continuationCount = leadingByte >= 0xc2 && leadingByte <= 0xdf ? 1 :
+            leadingByte >= 0xe0 && leadingByte <= 0xef ? 2 :
+            leadingByte >= 0xf0 && leadingByte <= 0xf4 ? 3 : 0;
+        if (!continuationCount || inputText.size() - byteIndex < continuationCount) {
             throw RuleError("Enter valid UTF-8 text.");
+        }
+        const uint32_t minimumCodePoint = continuationCount == 1 ? 0x80 :
+            continuationCount == 2 ? 0x800 : 0x10000;
+        uint32_t decodedCodePoint = leadingByte & (0x7fu >> (continuationCount + 1));
+        for (unsigned stepIndex = 0; stepIndex < continuationCount; ++stepIndex) {
+            const auto trailingByte = static_cast<unsigned char>(inputText[byteIndex++]);
+            if ((trailingByte & 0xc0) != 0x80) {
+                throw RuleError("Enter valid UTF-8 text.");
+            }
+            decodedCodePoint = (decodedCodePoint << 6) | (trailingByte & 0x3fu);
+        }
+        if (decodedCodePoint < minimumCodePoint || decodedCodePoint > 0x10ffff ||
+            (decodedCodePoint >= 0xd800 && decodedCodePoint <= 0xdfff)) {
+            throw RuleError("Enter valid UTF-8 text.");
+        }
     }
-    return count;
+    return codePointCount;
 }
-std::vector<Link> TextParser::links(std::string_view text) {
-    std::vector<Link> result;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const auto prefix = text[i];
-        if ((prefix != '#' && prefix != '@') || (i && word(text[i - 1]))) continue;
-        std::size_t end = i + 1;
-        while (end < text.size() && (word(text[end]) ||
-            (prefix == '@' && text[end] == '.' && end + 1 < text.size() && word(text[end + 1])))) ++end;
-        if (end == i + 1) continue;
-        result.push_back({prefix, lower(text.substr(i + 1, end - i - 1)), i, end - i});
-        i = end - 1;
+
+LinkList TextParser::links(string_view inputText) {
+    LinkList extractedLinks;
+    size_t capacity = 0;
+
+    for (size_t charIndex = 0; charIndex < inputText.size(); ++charIndex) {
+        const char markerPrefix = inputText[charIndex];
+        if ((markerPrefix != '#' && markerPrefix != '@') || (charIndex && isWordCharacter(inputText[charIndex - 1]))) {
+            continue;
+        }
+        size_t tokenEndIndex = charIndex + 1;
+        while (tokenEndIndex < inputText.size() && (isWordCharacter(inputText[tokenEndIndex]) ||
+            (markerPrefix == '@' && inputText[tokenEndIndex] == '.' &&
+                tokenEndIndex + 1 < inputText.size() && isWordCharacter(inputText[tokenEndIndex + 1])))) {
+            ++tokenEndIndex;
+        }
+        if (tokenEndIndex == charIndex + 1) {
+            continue;
+        }
+
+        if (extractedLinks.count == capacity) {
+            size_t newCapacity = capacity == 0 ? 4 : capacity * 2;
+            Link* grown = new Link[newCapacity];
+            for (size_t i = 0; i < extractedLinks.count; ++i) {
+                grown[i] = extractedLinks.items[i];
+            }
+            delete[] extractedLinks.items;
+            extractedLinks.items = grown;
+            capacity = newCapacity;
+        }
+
+        extractedLinks.items[extractedLinks.count++] = {
+            markerPrefix,
+            lower(inputText.substr(charIndex + 1, tokenEndIndex - charIndex - 1)),
+            charIndex,
+            tokenEndIndex - charIndex
+        };
+        charIndex = tokenEndIndex - 1;
     }
-    return result;
-}
+    return extractedLinks;
 }

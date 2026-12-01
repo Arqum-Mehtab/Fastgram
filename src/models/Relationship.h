@@ -1,7 +1,7 @@
 #pragma once
 #include "core/Serializable.h"
 
-namespace ftg {
+
 enum class Relation : std::uint8_t { Follow = 1, Pending, Block, Mute, Restrict };
 class Relationship final : public Serializable {
 public:
@@ -19,4 +19,4 @@ private:
     Id from_ = 0, to_ = 0;
     Relation kind_ = Relation::Follow;
 };
-}
+

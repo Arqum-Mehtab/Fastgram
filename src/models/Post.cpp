@@ -4,41 +4,80 @@
 #include "core/TextParser.h"
 #include "core/Writer.h"
 
-namespace ftg {
-const std::vector<std::string>& Post::images() const { static const std::vector<std::string> empty; return empty; }
-const std::vector<std::string>& Post::options() const { static const std::vector<std::string> empty; return empty; }
-void Post::vote(Id, std::size_t) { throw RuleError("This post has no poll."); }
-void Post::claim(Id) { throw RuleError("This item cannot be claimed."); }
-void Post::validateImage(std::string_view key) {
-    if (key.size() < 5 || key.size() > 150 || key == ".." ||
-        key.find_first_of("/\\:\r\n") != std::string_view::npos) throw RuleError("Choose a valid managed image.");
+using namespace std;
+
+const string* Post::images(size_t& count) const {
+    static const string emptyImages[1];
+    count = 0;
+    return emptyImages;
 }
-void Post::initialize(Id id, Id author, const PostDraft& data, Time time) {
-    if (!id || !author) throw RuleError("Invalid post identity.");
-    id_ = id; author_ = author; group_ = data.group; time_ = time;
-    edit(data.caption);
-    setContent(data);
+
+const string* Post::options(size_t& count) const {
+    static const string emptyOptions[1];
+    count = 0;
+    return emptyOptions;
 }
-void Post::edit(std::string_view caption) {
-    if (textLength(caption) > 200) throw RuleError("Captions are limited to 200 characters.");
-    if (needsCaption() && caption.find_first_not_of(" \t\r\n") == std::string_view::npos)
+
+void Post::vote(Id voterId, size_t optionIndex) {
+    (void)voterId;
+    (void)optionIndex;
+    throw RuleError("This post has no poll.");
+}
+
+void Post::claim(Id claimantId) {
+    (void)claimantId;
+    throw RuleError("This item cannot be claimed.");
+}
+
+void Post::validateImage(string_view imageKey) {
+    if (imageKey.size() < 5 || imageKey.size() > 150 || imageKey == ".." ||
+        imageKey.find_first_of("/\\:\r\n") != string_view::npos) {
+        throw RuleError("Choose a valid managed image.");
+    }
+}
+
+void Post::initialize(Id newPostId, Id authorAccountId, const PostDraft& draftData, Time createdTimestamp) {
+    if (!newPostId || !authorAccountId) {
+        throw RuleError("Invalid post identity.");
+    }
+    postId = newPostId;
+    authorId = authorAccountId;
+    groupId = draftData.group;
+    createdTime = createdTimestamp;
+    edit(draftData.caption);
+    setContent(draftData);
+}
+
+void Post::edit(string_view updatedCaption) {
+    if (textLength(updatedCaption) > 200) {
+        throw RuleError("Captions are limited to 200 characters.");
+    }
+    if (needsCaption() && updatedCaption.find_first_not_of(" \t\r\n") == string_view::npos) {
         throw RuleError("Enter text before publishing.");
-    caption_ = caption;
+    }
+    postCaption = updatedCaption;
 }
-void Post::write(Writer& out) const {
-    out.number(id_); out.number(author_); out.number(group_);
-    out.wide(static_cast<std::uint64_t>(time_.seconds()));
-    out.text(caption_);
-    writeLikes(out);
-    writeContent(out);
+
+void Post::write(Writer& outputWriter) const {
+    outputWriter.number(postId);
+    outputWriter.number(authorId);
+    outputWriter.number(groupId);
+    outputWriter.wide(static_cast<uint64_t>(createdTime.seconds()));
+    outputWriter.text(postCaption);
+    writeLikes(outputWriter);
+    writeContent(outputWriter);
 }
-void Post::read(Reader& in) {
-    id_ = in.number(); author_ = in.number(); group_ = in.number();
-    const auto seconds = in.wide();
-    if (!id_ || !author_ || seconds > 253402300799ull) throw DataError("Invalid post identity or date");
-    time_ = Time(static_cast<std::int64_t>(seconds));
-    edit(in.text(200 * 4));
-    readLikes(in);
-    readContent(in);
-}
+
+void Post::read(Reader& inputReader) {
+    postId = inputReader.number();
+    authorId = inputReader.number();
+    groupId = inputReader.number();
+    const uint64_t rawSeconds = inputReader.wide();
+    if (!postId || !authorId || rawSeconds > 253402300799ull) {
+        throw DataError("Invalid post identity or date");
+    }
+    createdTime = Time(static_cast<int64_t>(rawSeconds));
+    edit(inputReader.text(200 * 4));
+    readLikes(inputReader);
+    readContent(inputReader);
 }
