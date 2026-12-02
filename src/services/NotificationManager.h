@@ -1,14 +1,19 @@
 #pragma once
 #include "PostManager.h"
+#include "core/DynamicArray.h"
 #include "models/Notification.h"
 
-namespace ftg {
-class NotificationManager {
+class NotificationManager : public EventListener
+{
 public:
     NotificationManager(const UserManager& users, const PostManager& posts, EventBus& events, Id& next);
+    ~NotificationManager();
+    NotificationManager(const NotificationManager&)=delete;
+    NotificationManager& operator=(const NotificationManager&)=delete;
+    void onEvent(const Event& event) override;
     bool visible(Id viewer, const Notification& value) const;
-    std::vector<const Notification*> list(Id viewer) const;
-    std::size_t unread(Id viewer) const;
+    DynamicArray<const Notification*> list(Id viewer) const;
+    int unread(Id viewer) const;
     void read(Id viewer, Id id);
     void readAll(Id viewer);
     void clear(Id viewer);
@@ -19,9 +24,9 @@ public:
 private:
     void hear(const Event& event);
     void add(const Event& event, Id recipient);
+    int findIndex(Id id) const;
     const UserManager& users_;
     const PostManager& posts_;
     Id& next_;
-    std::map<Id, std::unique_ptr<Notification>> values_;
+    DynamicArray<Notification*> values_;
 };
-}

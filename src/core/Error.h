@@ -1,7 +1,27 @@
 #pragma once
-#include <stdexcept>
+#include <string>
 
-namespace ftg {
-class RuleError : public std::runtime_error { public: using std::runtime_error::runtime_error; };
-class DataError : public std::runtime_error { public: using std::runtime_error::runtime_error; };
-}
+class AppError
+{
+public:
+    explicit AppError(const std::string& message) : message_(message) {}
+    virtual ~AppError() {}
+    virtual const char* what() const
+    {
+        return message_.c_str();
+    }
+private:
+    std::string message_;
+};
+
+class RuleError : public AppError
+{
+public:
+    explicit RuleError(const std::string& message) : AppError(message) {}
+};
+
+class DataError : public AppError
+{
+public:
+    explicit DataError(const std::string& message) : AppError(message) {}
+};

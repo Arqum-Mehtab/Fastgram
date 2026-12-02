@@ -2,12 +2,11 @@
 #include "Widget.h"
 #include <string>
 
-namespace ftg {
-class Avatar final : public Widget {
+class Avatar final : public Widget
+{
 public:
-    Avatar(Rectangle bounds, std::string display) : Widget(bounds), display_(std::move(display)) {}
+    Avatar(Rectangle bounds, const std::string& display) : Widget(bounds), display_(display) {}
     void draw() const override;
 private:
     std::string display_;
 };
-}

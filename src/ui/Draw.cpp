@@ -1,101 +1,220 @@
 #include "Draw.h"
+#include "core/DynamicArray.h"
 #include <fstream>
-#include <cmath>
-#include <sstream>
-#include <vector>
 
-namespace ftg {
-namespace {
-Font regular{};
-Font bold{};
-constexpr float spacing = .15f;
-Font fontFor(int size) { return size >= 22 && bold.texture.id ? bold : regular; }
-Font loadFont(const std::filesystem::path& path) {
-    std::ifstream stream(path, std::ios::binary | std::ios::ate);
-    const auto length = stream.tellg();
-    if (length <= 0 || length > 4 * 1024 * 1024) return {};
-    std::vector<unsigned char> bytes(static_cast<std::size_t>(length));
+static Font regular{};
+static Font bold{};
+static const float spacing=.15f;
+
+static Font fontFor(int size)
+{
+    return (size>=22 && bold.texture.id!=0) ? bold : regular;
+}
+
+static Font loadFontFile(const std::string& path)
+{
+    std::ifstream stream(path.c_str(), std::ios::binary | std::ios::ate);
+    std::streampos length=stream.tellg();
+    if(length<=0 || length>4*1024*1024)
+    {
+        return Font{};
+    }
+    int byteCount=static_cast<int>(length);
+    unsigned char* bytes=new unsigned char[byteCount];
     stream.seekg(0);
-    if (!stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) return {};
-    std::vector<int> codes;
-    for (int code = 32; code <= 383; ++code) codes.push_back(code);
-    auto font = LoadFontFromMemory(".ttf", bytes.data(), static_cast<int>(bytes.size()), 48, codes.data(), static_cast<int>(codes.size()));
-    if (font.texture.id == GetFontDefault().texture.id) return {};
-    if (font.texture.id) SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
+    if(!stream.read(reinterpret_cast<char*>(bytes), byteCount))
+    {
+        delete[] bytes;
+        return Font{};
+    }
+    DynamicArray<int> codes;
+    for(int code=32;code<=383;code++)
+    {
+        codes.push_back(code);
+    }
+    Font font=LoadFontFromMemory(".ttf", bytes, byteCount, 48, codes.begin(), codes.size());
+    delete[] bytes;
+    if(font.texture.id==GetFontDefault().texture.id)
+    {
+        return Font{};
+    }
+    if(font.texture.id!=0)
+    {
+        SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
+    }
     return font;
 }
-void drawLine(const std::string& text, Rectangle bounds, int size, Tone tone) {
+
+static void drawLine(const std::string& text, Rectangle bounds, int size, Tone tone)
+{
     drawText(text.c_str(), static_cast<int>(bounds.x), static_cast<int>(bounds.y), size, paint(tone));
 }
+
+void initializeDrawing(const std::string& fonts)
+{
+    std::string sep=(!fonts.empty() && (fonts.back()=='/' || fonts.back()=='\\')) ? "" : "/";
+    regular=loadFontFile(fonts+sep+"DejaVuSans.ttf");
+    bold=loadFontFile(fonts+sep+"DejaVuSans-Bold.ttf");
 }
-void initializeDrawing(const std::filesystem::path& fonts) {
-    regular = loadFont(fonts / "DejaVuSans.ttf");
-    bold = loadFont(fonts / "DejaVuSans-Bold.ttf");
-}
-void releaseDrawing() {
-    if (regular.texture.id) UnloadFont(regular);
-    if (bold.texture.id) UnloadFont(bold);
-    regular = {};
-    bold = {};
-}
-int textWidth(const char* text, int size) {
-    const auto font = fontFor(size);
-    return font.texture.id ? static_cast<int>(std::ceil(MeasureTextEx(font, text, static_cast<float>(size), spacing).x)) :
-        MeasureText(text, size);
-}
-void drawText(const char* text, int x, int y, int size, Color color) {
-    const auto font = fontFor(size);
-    if (font.texture.id)
-        DrawTextEx(font, text, {static_cast<float>(x), static_cast<float>(y)}, static_cast<float>(size), spacing, color);
-    else DrawText(text, x, y, size, color);
-}
-void label(std::string_view text, Rectangle bounds, int size, Tone tone) {
-    std::string line(text);
-    if (const auto at = line.find_first_of("\r\n"); at != std::string::npos) line.erase(at);
-    if (static_cast<float>(textWidth(line.c_str(), size)) > bounds.width) {
-        const int dots = textWidth("...", size);
-        while (!line.empty() && static_cast<float>(textWidth(line.c_str(), size) + dots) > bounds.width) {
-            auto at = line.size() - 1;
-            while (at && (static_cast<unsigned char>(line[at]) & 0xc0) == 0x80) --at;
-            line.erase(at);
-        }
-        line += "...";
+
+void releaseDrawing()
+{
+    if(regular.texture.id!=0)
+    {
+        UnloadFont(regular);
     }
-    if (bounds.width >= 16) drawLine(line, bounds, size, tone);
+    if(bold.texture.id!=0)
+    {
+        UnloadFont(bold);
+    }
+    regular=Font{};
+    bold=Font{};
 }
-float paragraph(std::string_view text, Rectangle bounds, int size, Tone tone, bool draw) {
-    const float lineHeight = static_cast<float>(size + 6);
-    float y = bounds.y;
-    std::istringstream blocks{std::string(text)};
-    std::string block;
-    const auto fits = [&](const std::string& value) { return static_cast<float>(textWidth(value.c_str(), size)) <= bounds.width; };
-    const auto flush = [&](const std::string& line) {
-        if (draw && y + static_cast<float>(size) <= bounds.y + bounds.height)
-            label(line, {bounds.x, y, bounds.width, lineHeight}, size, tone);
-        y += lineHeight;
-    };
-    while (std::getline(blocks, block)) {
-        std::istringstream words(block);
-        std::string word, line;
-        while (words >> word) {
-            const auto combined = line.empty() ? word : line + ' ' + word;
-            if (fits(combined)) { line = combined; continue; }
-            if (!line.empty()) { flush(line); line.clear(); }
-            for (std::size_t start = 0; start < word.size();) {
-                std::size_t end = start + 1;
-                while (end < word.size() && (static_cast<unsigned char>(word[end]) & 0xc0) == 0x80) ++end;
-                const auto glyph = word.substr(start, end - start);
-                if (!line.empty() && !fits(line + glyph)) { flush(line); line.clear(); }
-                line += glyph;
-                start = end;
+
+int textWidth(const char* text, int size)
+{
+    Font font=fontFor(size);
+    if(font.texture.id!=0)
+    {
+        float w=MeasureTextEx(font, text, static_cast<float>(size), spacing).x;
+        int iw=static_cast<int>(w);
+        if(static_cast<float>(iw)<w)
+        {
+            iw++;
+        }
+        return iw;
+    }
+    return MeasureText(text, size);
+}
+
+void drawText(const char* text, int x, int y, int size, Color color)
+{
+    Font font=fontFor(size);
+    if(font.texture.id!=0)
+    {
+        Vector2 pos={static_cast<float>(x), static_cast<float>(y)};
+        DrawTextEx(font, text, pos, static_cast<float>(size), spacing, color);
+    }
+    else
+    {
+        DrawText(text, x, y, size, color);
+    }
+}
+
+void label(const std::string& text, Rectangle bounds, int size, Tone tone)
+{
+    std::string line=text;
+    std::size_t at=line.find_first_of("\r\n");
+    if(at!=std::string::npos)
+    {
+        line.erase(at);
+    }
+    if(static_cast<float>(textWidth(line.c_str(), size))>bounds.width)
+    {
+        int dots=textWidth("...", size);
+        while(!line.empty() && static_cast<float>(textWidth(line.c_str(), size)+dots)>bounds.width)
+        {
+            std::size_t idx=line.size()-1;
+            while(idx>0 && (static_cast<unsigned char>(line[idx]) & 0xc0)==0x80)
+            {
+                idx--;
+            }
+            line.erase(idx);
+        }
+        line+="...";
+    }
+    if(bounds.width>=16)
+    {
+        drawLine(line, bounds, size, tone);
+    }
+}
+
+float paragraph(const std::string& text, Rectangle bounds, int size, Tone tone, bool draw)
+{
+    float lineHeight=static_cast<float>(size+6);
+    float y=bounds.y;
+    std::size_t pos=0;
+    while(pos<=text.size())
+    {
+        std::size_t end=text.find('\n', pos);
+        if(end==std::string::npos)
+        {
+            end=text.size();
+        }
+        std::string block=text.substr(pos, end-pos);
+        std::string line="";
+        std::size_t i=0;
+        while(i<block.size())
+        {
+            while(i<block.size() && (block[i]==' ' || block[i]=='\t' || block[i]=='\r'))
+            {
+                i++;
+            }
+            if(i>=block.size())
+            {
+                break;
+            }
+            std::size_t start=i;
+            while(i<block.size() && block[i]!=' ' && block[i]!='\t' && block[i]!='\r')
+            {
+                i++;
+            }
+            std::string word=block.substr(start, i-start);
+            std::string combined=line.empty() ? word : (line+" "+word);
+            if(static_cast<float>(textWidth(combined.c_str(), size))<=bounds.width)
+            {
+                line=combined;
+                continue;
+            }
+            if(!line.empty())
+            {
+                if(draw && y+static_cast<float>(size)<=bounds.y+bounds.height)
+                {
+                    Rectangle r={bounds.x, y, bounds.width, lineHeight};
+                    label(line, r, size, tone);
+                }
+                y+=lineHeight;
+                line.clear();
+            }
+            for(std::size_t gStart=0;gStart<word.size();)
+            {
+                std::size_t gEnd=gStart+1;
+                while(gEnd<word.size() && (static_cast<unsigned char>(word[gEnd]) & 0xc0)==0x80)
+                {
+                    gEnd++;
+                }
+                std::string glyph=word.substr(gStart, gEnd-gStart);
+                if(!line.empty() && static_cast<float>(textWidth((line+glyph).c_str(), size))>bounds.width)
+                {
+                    if(draw && y+static_cast<float>(size)<=bounds.y+bounds.height)
+                    {
+                        Rectangle r={bounds.x, y, bounds.width, lineHeight};
+                        label(line, r, size, tone);
+                    }
+                    y+=lineHeight;
+                    line.clear();
+                }
+                line+=glyph;
+                gStart=gEnd;
             }
         }
-        flush(line);
+        if(draw && y+static_cast<float>(size)<=bounds.y+bounds.height)
+        {
+            Rectangle r={bounds.x, y, bounds.width, lineHeight};
+            label(line, r, size, tone);
+        }
+        y+=lineHeight;
+        if(end==text.size())
+        {
+            break;
+        }
+        pos=end+1;
     }
-    return y - bounds.y;
+    return y-bounds.y;
 }
-void card(Rectangle bounds, Tone fill, Tone outline) {
+
+void card(Rectangle bounds, Tone fill, Tone outline)
+{
     DrawRectangleRounded(bounds, .24f, 10, paint(fill));
     DrawRectangleRoundedLinesEx(bounds, .24f, 10, 1.f, paint(outline));
-}
 }

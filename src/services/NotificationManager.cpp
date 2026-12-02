@@ -2,107 +2,299 @@
 #include "FileManager.h"
 #include "core/Error.h"
 #include "models/NotificationFactory.h"
-#include <algorithm>
 
-namespace ftg {
-NotificationManager::NotificationManager(const UserManager& users, const PostManager& posts, EventBus& events, Id& next)
-    : users_(users), posts_(posts), next_(next) {
-    events.listen([this](const Event& event) { hear(event); });
+struct NotificationLoadState
+{
+    const UserManager* users=nullptr;
+    const PostManager* posts=nullptr;
+    DynamicArray<Notification*> values;
+    Id next=1;
+};
+
+static void deleteNotifications(DynamicArray<Notification*>& list)
+{
+    for(int i=0;i<list.size();i++)
+    {
+        delete list[i];
+    }
+    list.clear();
 }
-bool NotificationManager::visible(Id viewer, const Notification& value) const {
-    if (value.recipient() != viewer || !users_.visible(viewer, value.actor(), false)) return false;
-    if (value.kind() == EventKind::Request && !users_.has(value.actor(), viewer, Relation::Pending)) return false;
-    if (value.post()) {
-        const auto* post = posts_.get(value.post());
-        if (!post || !posts_.visible(viewer, *post)) return false;
-        if (value.kind() == EventKind::Comment || value.kind() == EventKind::Reply || value.kind() == EventKind::Like) {
-            if (value.subject()) {
-                const auto* comment = posts_.comment(value.subject());
-                if (!comment || !users_.commentVisible(viewer, comment->author(), post->author())) return false;
+
+static void decodeNotificationRecord(unsigned char tag, Reader& in, void* context)
+{
+    NotificationLoadState* state=static_cast<NotificationLoadState*>(context);
+    Notification* item=NotificationFactory::make(static_cast<EventKind>(tag));
+    try
+    {
+        item->read(in);
+        Id id=item->id();
+        if(id==0xffffffffu)
+        {
+            throw DataError("Invalid notification ID");
+        }
+        if(id+1>state->next)
+        {
+            state->next=id+1;
+        }
+        if(state->users->get(item->actor())==nullptr || state->users->get(item->recipient())==nullptr ||
+            (item->post()!=0 && state->posts->get(item->post())==nullptr) ||
+            (item->post()!=0 && item->subject()!=0 && state->posts->comment(item->subject())==nullptr))
+        {
+            delete item;
+            return;
+        }
+        for(int i=0;i<state->values.size();i++)
+        {
+            if(state->values[i]->id()==id)
+            {
+                throw DataError("Duplicate notification ID");
+            }
+        }
+        state->values.push_back(item);
+    }
+    catch(...)
+    {
+        delete item;
+        throw;
+    }
+}
+
+NotificationManager::NotificationManager(const UserManager& users, const PostManager& posts, EventBus& events, Id& next)
+    : users_(users), posts_(posts), next_(next)
+{
+    events.listen(this);
+}
+
+NotificationManager::~NotificationManager()
+{
+    deleteNotifications(values_);
+}
+
+void NotificationManager::onEvent(const Event& event)
+{
+    hear(event);
+}
+
+int NotificationManager::findIndex(Id id) const
+{
+    for(int i=0;i<values_.size();i++)
+    {
+        if(values_[i]->id()==id)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool NotificationManager::visible(Id viewer, const Notification& value) const
+{
+    if(value.recipient()!=viewer || !users_.visible(viewer, value.actor(), false))
+    {
+        return false;
+    }
+    if(value.kind()==EventKind::Request && !users_.has(value.actor(), viewer, Relation::Pending))
+    {
+        return false;
+    }
+    if(value.post()!=0)
+    {
+        const Post* post=posts_.get(value.post());
+        if(post==nullptr || !posts_.visible(viewer, *post))
+        {
+            return false;
+        }
+        if(value.kind()==EventKind::Comment || value.kind()==EventKind::Reply || value.kind()==EventKind::Like)
+        {
+            if(value.subject()!=0)
+            {
+                const Comment* comment=posts_.comment(value.subject());
+                if(comment==nullptr || !users_.commentVisible(viewer, comment->author(), post->author()))
+                {
+                    return false;
+                }
             }
         }
     }
     return true;
 }
-void NotificationManager::hear(const Event& event) {
-    if (event.action == "comment.deleted") {
-        for (auto it = values_.begin(); it != values_.end();) {
-            const auto& value = *it->second;
-            if (value.post() == event.post && value.subject() == event.subject) it = values_.erase(it);
-            else ++it;
+
+void NotificationManager::hear(const Event& event)
+{
+    if(event.action=="comment.deleted")
+    {
+        for(int i=values_.size()-1;i>=0;i--)
+        {
+            if(values_[i]->post()==event.post && values_[i]->subject()==event.subject)
+            {
+                delete values_[i];
+                values_.eraseAt(i);
+            }
         }
     }
-    if (event.kind == EventKind::Activity) return;
-    if (event.kind == EventKind::Notice) {
-        for (const auto& user : users_.all()) if (user.second->allowsPasswordLogin()) add(event, user.first);
-    } else add(event, event.receiver);
-}
-void NotificationManager::add(const Event& event, Id recipient) {
-    if (!recipient || event.actor == recipient || next_ == UINT32_MAX) return;
-    auto item = NotificationFactory::make(event.kind);
-    item->initialize(next_, event, recipient);
-    if (visible(recipient, *item)) {
-        values_.emplace(next_, std::move(item));
-        ++next_;
+    if(event.kind==EventKind::Activity)
+    {
+        return;
+    }
+    if(event.kind==EventKind::Notice)
+    {
+        const DynamicArray<Account*>& allUsers=users_.all();
+        for(int i=0;i<allUsers.size();i++)
+        {
+            if(allUsers[i]->allowsPasswordLogin())
+            {
+                add(event, allUsers[i]->id());
+            }
+        }
+    }
+    else
+    {
+        add(event, event.receiver);
     }
 }
-std::vector<const Notification*> NotificationManager::list(Id viewer) const {
-    std::vector<const Notification*> result;
-    for (auto it = values_.rbegin(); it != values_.rend(); ++it) if (visible(viewer, *it->second)) result.push_back(it->second.get());
+
+void NotificationManager::add(const Event& event, Id recipient)
+{
+    if(recipient==0 || event.actor==recipient || next_==0xffffffffu)
+    {
+        return;
+    }
+    Notification* item=NotificationFactory::make(event.kind);
+    try
+    {
+        item->initialize(next_, event, recipient);
+    }
+    catch(...)
+    {
+        delete item;
+        throw;
+    }
+    if(visible(recipient, *item))
+    {
+        values_.push_back(item);
+        next_++;
+    }
+    else
+    {
+        delete item;
+    }
+}
+
+DynamicArray<const Notification*> NotificationManager::list(Id viewer) const
+{
+    DynamicArray<const Notification*> result;
+    for(int i=values_.size()-1;i>=0;i--)
+    {
+        if(visible(viewer, *values_[i]))
+        {
+            result.push_back(values_[i]);
+        }
+    }
     return result;
 }
-std::size_t NotificationManager::unread(Id viewer) const {
-    const auto notifications = list(viewer);
-    return static_cast<std::size_t>(std::count_if(notifications.begin(), notifications.end(),
-        [](const Notification* value) { return !value->readAlready(); }));
+
+int NotificationManager::unread(Id viewer) const
+{
+    DynamicArray<const Notification*> notifications=list(viewer);
+    int count=0;
+    for(int i=0;i<notifications.size();i++)
+    {
+        if(!notifications[i]->readAlready())
+        {
+            count++;
+        }
+    }
+    return count;
 }
-void NotificationManager::read(Id viewer, Id id) {
-    const auto found = values_.find(id);
-    if (found == values_.end() || !visible(viewer, *found->second)) throw RuleError("This notification is unavailable.");
-    found->second->markRead();
+
+void NotificationManager::read(Id viewer, Id id)
+{
+    int idx=findIndex(id);
+    if(idx==-1 || !visible(viewer, *values_[idx]))
+    {
+        throw RuleError("This notification is unavailable.");
+    }
+    values_[idx]->markRead();
 }
-void NotificationManager::readAll(Id viewer) {
-    for (auto& item : values_) if (item.second->recipient() == viewer) item.second->markRead();
-}
-void NotificationManager::clear(Id viewer) {
-    for (auto it = values_.begin(); it != values_.end();) {
-        if (it->second->recipient() == viewer) it = values_.erase(it); else ++it;
+
+void NotificationManager::readAll(Id viewer)
+{
+    for(int i=0;i<values_.size();i++)
+    {
+        if(values_[i]->recipient()==viewer)
+        {
+            values_[i]->markRead();
+        }
     }
 }
-void NotificationManager::removeAccount(Id id) {
-    for (auto it = values_.begin(); it != values_.end();) {
-        if (it->second->recipient() == id || it->second->actor() == id) it = values_.erase(it); else ++it;
+
+void NotificationManager::clear(Id viewer)
+{
+    for(int i=values_.size()-1;i>=0;i--)
+    {
+        if(values_[i]->recipient()==viewer)
+        {
+            delete values_[i];
+            values_.eraseAt(i);
+        }
     }
 }
-void NotificationManager::removePost(Id id) {
-    for (auto it = values_.begin(); it != values_.end();) {
-        if (it->second->post() == id) it = values_.erase(it); else ++it;
+
+void NotificationManager::removeAccount(Id id)
+{
+    for(int i=values_.size()-1;i>=0;i--)
+    {
+        if(values_[i]->recipient()==id || values_[i]->actor()==id)
+        {
+            delete values_[i];
+            values_.eraseAt(i);
+        }
     }
 }
-void NotificationManager::load(const FileManager& files) {
-    decltype(values_) loaded;
-    auto next = next_;
-    files.readRecords("notifications.dat", [&](std::uint8_t tag, Reader& in) {
-        auto item = NotificationFactory::make(static_cast<EventKind>(tag));
-        item->read(in);
-        const auto id = item->id();
-        if (id == UINT32_MAX) throw DataError("Invalid notification ID");
-        next = std::max(next, id + 1);
-        if (!users_.get(item->actor()) || !users_.get(item->recipient()) ||
-            (item->post() && !posts_.get(item->post())) ||
-            (item->post() && item->subject() && !posts_.comment(item->subject()))) return;
-        if (!loaded.emplace(id, std::move(item)).second) throw DataError("Duplicate notification ID");
-    });
-    values_ = std::move(loaded);
-    next_ = next;
+
+void NotificationManager::removePost(Id id)
+{
+    for(int i=values_.size()-1;i>=0;i--)
+    {
+        if(values_[i]->post()==id)
+        {
+            delete values_[i];
+            values_.eraseAt(i);
+        }
+    }
 }
-void NotificationManager::save(const FileManager& files) const {
-    std::vector<const Serializable*> records;
-    for (const auto& item : values_) {
-        if ((!item.second->post() || posts_.get(item.second->post())) &&
-            (!item.second->post() || !item.second->subject() || posts_.comment(item.second->subject())))
-            records.push_back(item.second.get());
+
+void NotificationManager::load(const FileManager& files)
+{
+    NotificationLoadState state;
+    state.users=&users_;
+    state.posts=&posts_;
+    state.next=next_;
+    try
+    {
+        files.readRecords("notifications.dat", decodeNotificationRecord, &state);
+    }
+    catch(...)
+    {
+        deleteNotifications(state.values);
+        throw;
+    }
+    deleteNotifications(values_);
+    values_=state.values;
+    next_=state.next;
+}
+
+void NotificationManager::save(const FileManager& files) const
+{
+    DynamicArray<const Serializable*> records;
+    for(int i=0;i<values_.size();i++)
+    {
+        const Notification* n=values_[i];
+        if((n->post()==0 || posts_.get(n->post())!=nullptr) &&
+            (n->post()==0 || n->subject()==0 || posts_.comment(n->subject())!=nullptr))
+        {
+            records.push_back(n);
+        }
     }
     files.writeRecords("notifications.dat", records);
-}
 }

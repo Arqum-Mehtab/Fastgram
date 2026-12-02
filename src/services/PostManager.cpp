@@ -4,275 +4,845 @@
 #include "core/RollNumber.h"
 #include "core/TextParser.h"
 #include "models/PostFactory.h"
-#include <algorithm>
-#include <sstream>
 
-namespace ftg {
-PostManager::PostManager(UserManager& users, EventBus& events, Id& nextPost, Id& nextComment)
-    : users_(users), events_(events), nextPost_(nextPost), nextComment_(nextComment) {}
-void PostManager::groupAccess(std::function<bool(Id, Id)> canView, std::function<bool(Id, Id)> canModerate) {
-    groupView_ = std::move(canView);
-    groupModerate_ = std::move(canModerate);
+struct PostLoadState
+{
+    const UserManager* users=nullptr;
+    DynamicArray<Post*> posts;
+    Id next=1;
+};
+
+struct CommentLoadState
+{
+    const DynamicArray<Post*>* posts=nullptr;
+    const UserManager* users=nullptr;
+    DynamicArray<Comment> comments;
+    Id next=1;
+};
+
+static void deletePosts(DynamicArray<Post*>& list)
+{
+    for(int i=0;i<list.size();i++)
+    {
+        delete list[i];
+    }
+    list.clear();
 }
-Id PostManager::create(Id author, const PostDraft& draft, Time time) {
-    const auto& owner = users_.require(author);
-    if (nextPost_ == UINT32_MAX) throw RuleError("No post IDs remain.");
-    auto post = PostFactory::make(draft.type);
-    if (post->pinned() && (!owner.canNotice() || draft.group)) throw RuleError("Only Faculty, Society and Admin accounts can publish campus notices.");
-    if (draft.group && (!groupView_ || !groupView_(author, draft.group))) throw RuleError("You are not a member of this study group.");
-    post->initialize(nextPost_, author, draft, time);
-    const auto id = nextPost_++;
-    const bool notice = post->pinned();
-    posts_.emplace(id, std::move(post));
+
+static void decodePostRecord(unsigned char tag, Reader& in, void* context)
+{
+    PostLoadState* state=static_cast<PostLoadState*>(context);
+    Post* post=PostFactory::make(static_cast<PostType>(tag));
+    try
+    {
+        post->read(in);
+        Id id=post->id();
+        if(id==0xffffffffu)
+        {
+            throw DataError("Invalid post ID");
+        }
+        if(id+1>state->next)
+        {
+            state->next=id+1;
+        }
+        if(state->users->get(post->author())!=nullptr)
+        {
+            for(int i=0;i<state->posts.size();i++)
+            {
+                if(state->posts[i]->id()==id)
+                {
+                    throw DataError("Duplicate post ID");
+                }
+            }
+            state->posts.push_back(post);
+        }
+        else
+        {
+            delete post;
+        }
+    }
+    catch(...)
+    {
+        delete post;
+        throw;
+    }
+}
+
+static void decodeCommentRecord(unsigned char tag, Reader& in, void* context)
+{
+    CommentLoadState* state=static_cast<CommentLoadState*>(context);
+    if(tag!=1)
+    {
+        throw DataError("Unknown comment tag");
+    }
+    Comment comment;
+    comment.read(in);
+    Id id=comment.id();
+    if(id==0xffffffffu)
+    {
+        throw DataError("Invalid comment ID");
+    }
+    if(id+1>state->next)
+    {
+        state->next=id+1;
+    }
+    bool postExists=false;
+    for(int i=0;i<state->posts->size();i++)
+    {
+        if((*state->posts)[i]->id()==comment.post())
+        {
+            postExists=true;
+            break;
+        }
+    }
+    if(postExists && state->users->get(comment.author())!=nullptr)
+    {
+        for(int i=0;i<state->comments.size();i++)
+        {
+            if(state->comments[i].id()==id)
+            {
+                throw DataError("Duplicate comment ID");
+            }
+        }
+        state->comments.push_back(comment);
+    }
+}
+
+static std::string renderTags(const DynamicArray<TagEntry>& tags)
+{
+    std::string output="";
+    for(int i=0;i<tags.size();i++)
+    {
+        output+="#"+tags[i].tag;
+        for(int j=0;j<tags[i].posts.size();j++)
+        {
+            output+=" "+std::to_string(tags[i].posts[j]);
+        }
+        output+="\n";
+    }
+    return output;
+}
+
+PostManager::PostManager(UserManager& users, EventBus& events, Id& nextPost, Id& nextComment)
+    : users_(users), events_(events), nextPost_(nextPost), nextComment_(nextComment)
+{
+}
+
+PostManager::~PostManager()
+{
+    deletePosts(posts_);
+}
+
+void PostManager::groupAccess(GroupAccessFn canView, GroupAccessFn canModerate, void* context)
+{
+    groupView_=canView;
+    groupModerate_=canModerate;
+    groupContext_=context;
+}
+
+int PostManager::findPostIndex(Id id) const
+{
+    for(int i=0;i<posts_.size();i++)
+    {
+        if(posts_[i]->id()==id)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int PostManager::findCommentIndex(Id id) const
+{
+    for(int i=0;i<comments_.size();i++)
+    {
+        if(comments_[i].id()==id)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int PostManager::findDeletedIndex(Id id) const
+{
+    for(int i=0;i<deleted_.size();i++)
+    {
+        if(deleted_[i].id==id)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool PostManager::pending(Id post) const
+{
+    return findDeletedIndex(post)!=-1;
+}
+
+void PostManager::sortPosts(DynamicArray<const Post*>& results, FeedSort order) const
+{
+    FeedOrder cmp(order);
+    for(int i=0;i<results.size();i++)
+    {
+        for(int j=i+1;j<results.size();j++)
+        {
+            if(cmp(results[j], results[i]))
+            {
+                const Post* tmp=results[i];
+                results[i]=results[j];
+                results[j]=tmp;
+            }
+        }
+    }
+}
+
+Id PostManager::create(Id author, const PostDraft& draft, Time time)
+{
+    const Account& owner=users_.require(author);
+    if(nextPost_==0xffffffffu)
+    {
+        throw RuleError("No post IDs remain.");
+    }
+    Post* post=PostFactory::make(draft.type);
+    try
+    {
+        if(post->pinned() && (!owner.canNotice() || draft.group!=0))
+        {
+            throw RuleError("Only Faculty, Society and Admin accounts can publish campus notices.");
+        }
+        if(draft.group!=0 && (groupView_==nullptr || !groupView_(author, draft.group, groupContext_)))
+        {
+            throw RuleError("You are not a member of this study group.");
+        }
+        post->initialize(nextPost_, author, draft, time);
+    }
+    catch(...)
+    {
+        delete post;
+        throw;
+    }
+    Id id=nextPost_;
+    nextPost_++;
+    bool notice=post->pinned();
+    posts_.push_back(post);
     rebuildTags();
-    events_.publish({notice ? EventKind::Notice : EventKind::Activity, author, 0, id, 0, "post.created"});
+    Event ev;
+    ev.kind=notice ? EventKind::Notice : EventKind::Activity;
+    ev.actor=author;
+    ev.post=id;
+    ev.action="post.created";
+    events_.publish(ev);
     return id;
 }
-const Post* PostManager::get(Id id) const {
-    const auto found = posts_.find(id);
-    return found == posts_.end() || pending(id) ? nullptr : found->second.get();
+
+const Post* PostManager::get(Id id) const
+{
+    if(pending(id))
+    {
+        return nullptr;
+    }
+    int idx=findPostIndex(id);
+    return idx==-1 ? nullptr : posts_[idx];
 }
-const Post& PostManager::requireVisible(Id viewer, Id id) const {
-    const auto* post = get(id);
-    if (!post || !visible(viewer, *post)) throw RuleError("This post is unavailable.");
+
+const Post& PostManager::requireVisible(Id viewer, Id id) const
+{
+    const Post* post=get(id);
+    if(post==nullptr || !visible(viewer, *post))
+    {
+        throw RuleError("This post is unavailable.");
+    }
     return *post;
 }
-bool PostManager::visible(Id viewer, const Post& post) const {
-    if (pending(post.id()) || users_.has(viewer, post.author(), Relation::Mute)) return false;
-    if (post.group()) return users_.visible(viewer, post.author(), false) && groupView_ && groupView_(viewer, post.group());
+
+bool PostManager::visible(Id viewer, const Post& post) const
+{
+    if(pending(post.id()) || users_.has(viewer, post.author(), Relation::Mute))
+    {
+        return false;
+    }
+    if(post.group()!=0)
+    {
+        return users_.visible(viewer, post.author(), false) && groupView_!=nullptr && groupView_(viewer, post.group(), groupContext_);
+    }
     return users_.visible(viewer, post.author(), true);
 }
-std::vector<const Post*> PostManager::matching(Id viewer, const std::function<bool(const Post&)>& accept, FeedSort order) const {
-    std::vector<const Post*> results;
-    for (const auto& item : posts_) if (visible(viewer, *item.second) && accept(*item.second)) results.push_back(item.second.get());
-    std::sort(results.begin(), results.end(), FeedOrder(order));
+
+DynamicArray<const Post*> PostManager::home(Id viewer, FeedSort sort) const
+{
+    DynamicArray<const Post*> results;
+    for(int i=0;i<posts_.size();i++)
+    {
+        const Post& post=*posts_[i];
+        if(visible(viewer, post) && post.group()==0 &&
+            (post.pinned() || (post.author()==viewer && sort!=FeedSort::Following) ||
+            users_.has(viewer, post.author(), Relation::Follow)))
+        {
+            results.push_back(&post);
+        }
+    }
+    sortPosts(results, sort);
     return results;
 }
-std::vector<const Post*> PostManager::home(Id viewer, FeedSort sort) const {
-    return matching(viewer, [&](const Post& post) {
-        return !post.group() && (post.pinned() || (post.author() == viewer && sort != FeedSort::Following) ||
-            users_.has(viewer, post.author(), Relation::Follow));
-    }, sort);
-}
-std::vector<const Post*> PostManager::explore(Id viewer) const {
-    return matching(viewer, [&](const Post& post) { return !post.group() && !users_.require(post.author()).isPrivate(); });
-}
-std::vector<const Post*> PostManager::profile(Id viewer, Id author) const {
-    return matching(viewer, [=](const Post& post) { return !post.group() && post.author() == author; });
-}
-std::vector<const Post*> PostManager::groupFeed(Id viewer, Id group) const {
-    return matching(viewer, [=](const Post& post) { return post.group() == group; });
-}
-std::vector<const Post*> PostManager::campus(Id viewer, bool notices) const {
-    return matching(viewer, [=](const Post& post) {
-        return !post.group() && (notices ? post.pinned() : post.type() == PostType::LostFound);
-    });
-}
-std::vector<const Post*> PostManager::tagged(Id viewer, std::string_view tag) const {
-    const auto found = tags_.find(lower(tag));
-    if (found == tags_.end()) return {};
-    return matching(viewer, [&](const Post& post) { return !post.group() && found->second.count(post.id()) != 0; });
-}
-void PostManager::edit(Id actor, Id id, std::string_view caption) {
-    const auto& post = requireVisible(actor, id);
-    if (post.author() != actor) throw RuleError("Only the author can edit this post.");
-    posts_.at(id)->edit(caption);
-    rebuildTags();
-    events_.publish({EventKind::Activity, actor, 0, id, 0, "post.edited"});
-}
-bool PostManager::mayDelete(Id actor, const Post& post) const {
-    return users_.require(actor).canDeletePost(post.author()) ||
-        (post.group() && groupModerate_ && groupModerate_(actor, post.group()));
-}
-void PostManager::erase(Id actor, Id id, double now) {
-    const auto& post = requireVisible(actor, id);
-    if (!mayDelete(actor, post)) throw RuleError("You cannot delete this post.");
-    deleted_.emplace(id, DeletePostAction(actor, now));
-    rebuildTags();
-    events_.publish({EventKind::Activity, actor, 0, id, 0, "post.deleted"});
-}
-void PostManager::undo(Id actor, Id id, double now) {
-    const auto found = deleted_.find(id);
-    if (found == deleted_.end() || !found->second.canUndo(actor, now)) throw RuleError("The undo period has ended.");
-    deleted_.erase(found);
-    rebuildTags();
-    events_.publish({EventKind::Activity, actor, 0, id, 0, "post.restored"});
-}
-void PostManager::eraseNow(Id post) {
-    for (auto it = comments_.begin(); it != comments_.end();) {
-        if (it->second.post() == post) it = comments_.erase(it); else ++it;
+
+DynamicArray<const Post*> PostManager::explore(Id viewer) const
+{
+    DynamicArray<const Post*> results;
+    for(int i=0;i<posts_.size();i++)
+    {
+        const Post& post=*posts_[i];
+        if(visible(viewer, post) && post.group()==0 && !users_.require(post.author()).isPrivate())
+        {
+            results.push_back(&post);
+        }
     }
-    posts_.erase(post);
-    deleted_.erase(post);
+    sortPosts(results, FeedSort::Newest);
+    return results;
 }
-std::vector<Id> PostManager::expire(double now) {
-    std::vector<Id> expired;
-    for (const auto& entry : deleted_) if (entry.second.expired(now)) expired.push_back(entry.first);
-    for (auto post : expired) eraseNow(post);
+
+DynamicArray<const Post*> PostManager::profile(Id viewer, Id author) const
+{
+    DynamicArray<const Post*> results;
+    for(int i=0;i<posts_.size();i++)
+    {
+        const Post& post=*posts_[i];
+        if(visible(viewer, post) && post.group()==0 && post.author()==author)
+        {
+            results.push_back(&post);
+        }
+    }
+    sortPosts(results, FeedSort::Newest);
+    return results;
+}
+
+DynamicArray<const Post*> PostManager::groupFeed(Id viewer, Id group) const
+{
+    DynamicArray<const Post*> results;
+    for(int i=0;i<posts_.size();i++)
+    {
+        const Post& post=*posts_[i];
+        if(visible(viewer, post) && post.group()==group)
+        {
+            results.push_back(&post);
+        }
+    }
+    sortPosts(results, FeedSort::Newest);
+    return results;
+}
+
+DynamicArray<const Post*> PostManager::campus(Id viewer, bool notices) const
+{
+    DynamicArray<const Post*> results;
+    for(int i=0;i<posts_.size();i++)
+    {
+        const Post& post=*posts_[i];
+        if(visible(viewer, post) && post.group()==0 &&
+            (notices ? post.pinned() : post.type()==PostType::LostFound))
+        {
+            results.push_back(&post);
+        }
+    }
+    sortPosts(results, FeedSort::Newest);
+    return results;
+}
+
+DynamicArray<const Post*> PostManager::tagged(Id viewer, const std::string& tag) const
+{
+    std::string key=lower(tag);
+    int found=-1;
+    for(int i=0;i<tags_.size();i++)
+    {
+        if(tags_[i].tag==key)
+        {
+            found=i;
+            break;
+        }
+    }
+    DynamicArray<const Post*> results;
+    if(found==-1)
+    {
+        return results;
+    }
+    for(int i=0;i<posts_.size();i++)
+    {
+        const Post& post=*posts_[i];
+        if(visible(viewer, post) && post.group()==0 && tags_[found].posts.contains(post.id()))
+        {
+            results.push_back(&post);
+        }
+    }
+    sortPosts(results, FeedSort::Newest);
+    return results;
+}
+
+void PostManager::edit(Id actor, Id id, const std::string& caption)
+{
+    const Post& post=requireVisible(actor, id);
+    if(post.author()!=actor)
+    {
+        throw RuleError("Only the author can edit this post.");
+    }
+    int idx=findPostIndex(id);
+    posts_[idx]->edit(caption);
+    rebuildTags();
+    Event ev;
+    ev.kind=EventKind::Activity;
+    ev.actor=actor;
+    ev.post=id;
+    ev.action="post.edited";
+    events_.publish(ev);
+}
+
+bool PostManager::mayDelete(Id actor, const Post& post) const
+{
+    return users_.require(actor).canDeletePost(post.author()) ||
+        (post.group()!=0 && groupModerate_!=nullptr && groupModerate_(actor, post.group(), groupContext_));
+}
+
+void PostManager::erase(Id actor, Id id, double now)
+{
+    const Post& post=requireVisible(actor, id);
+    if(!mayDelete(actor, post))
+    {
+        throw RuleError("You cannot delete this post.");
+    }
+    DeletedPostEntry entry;
+    entry.id=id;
+    entry.action=DeletePostAction(actor, now);
+    deleted_.push_back(entry);
+    rebuildTags();
+    Event ev;
+    ev.kind=EventKind::Activity;
+    ev.actor=actor;
+    ev.post=id;
+    ev.action="post.deleted";
+    events_.publish(ev);
+}
+
+void PostManager::undo(Id actor, Id id, double now)
+{
+    int found=findDeletedIndex(id);
+    if(found==-1 || !deleted_[found].action.canUndo(actor, now))
+    {
+        throw RuleError("The undo period has ended.");
+    }
+    deleted_.eraseAt(found);
+    rebuildTags();
+    Event ev;
+    ev.kind=EventKind::Activity;
+    ev.actor=actor;
+    ev.post=id;
+    ev.action="post.restored";
+    events_.publish(ev);
+}
+
+void PostManager::eraseNow(Id post)
+{
+    for(int i=comments_.size()-1;i>=0;i--)
+    {
+        if(comments_[i].post()==post)
+        {
+            comments_.eraseAt(i);
+        }
+    }
+    int postIdx=findPostIndex(post);
+    if(postIdx!=-1)
+    {
+        delete posts_[postIdx];
+        posts_.eraseAt(postIdx);
+    }
+    int delIdx=findDeletedIndex(post);
+    if(delIdx!=-1)
+    {
+        deleted_.eraseAt(delIdx);
+    }
+}
+
+DynamicArray<Id> PostManager::expire(double now)
+{
+    DynamicArray<Id> expired;
+    for(int i=0;i<deleted_.size();i++)
+    {
+        if(deleted_[i].action.expired(now))
+        {
+            expired.push_back(deleted_[i].id);
+        }
+    }
+    for(int i=0;i<expired.size();i++)
+    {
+        eraseNow(expired[i]);
+    }
     return expired;
 }
-std::vector<Id> PostManager::eraseAccount(Id account) {
-    std::vector<Id> removed;
-    for (auto& item : posts_) {
-        if (item.second->author() == account) removed.push_back(item.first);
-        else { item.second->setLike(account, false); item.second->removeVoter(account); }
+
+DynamicArray<Id> PostManager::eraseAccount(Id account)
+{
+    DynamicArray<Id> removed;
+    for(int i=0;i<posts_.size();i++)
+    {
+        if(posts_[i]->author()==account)
+        {
+            removed.push_back(posts_[i]->id());
+        }
+        else
+        {
+            posts_[i]->setLike(account, false);
+            posts_[i]->removeVoter(account);
+        }
     }
-    for (const auto id : removed) eraseNow(id);
-    for (auto it = comments_.begin(); it != comments_.end();) {
-        if (it->second.author() == account) {
-            const auto id = it->first, parent = it->second.parent();
-            for (auto& other : comments_) if (other.second.parent() == id) other.second.reparent(parent);
-            it = comments_.erase(it);
-        } else { it->second.setLike(account, false); ++it; }
+    for(int i=0;i<removed.size();i++)
+    {
+        eraseNow(removed[i]);
+    }
+    for(int i=comments_.size()-1;i>=0;i--)
+    {
+        if(comments_[i].author()==account)
+        {
+            Id id=comments_[i].id();
+            Id parent=comments_[i].parent();
+            for(int j=0;j<comments_.size();j++)
+            {
+                if(comments_[j].parent()==id)
+                {
+                    comments_[j].reparent(parent);
+                }
+            }
+            comments_.eraseAt(i);
+        }
+        else
+        {
+            comments_[i].setLike(account, false);
+        }
     }
     rebuildTags();
     return removed;
 }
-std::vector<Id> PostManager::eraseGroup(Id group) {
-    std::vector<Id> removed;
-    for (const auto& item : posts_) if (item.second->group() == group) removed.push_back(item.first);
-    for (const auto id : removed) eraseNow(id);
+
+DynamicArray<Id> PostManager::eraseGroup(Id group)
+{
+    DynamicArray<Id> removed;
+    for(int i=0;i<posts_.size();i++)
+    {
+        if(posts_[i]->group()==group)
+        {
+            removed.push_back(posts_[i]->id());
+        }
+    }
+    for(int i=0;i<removed.size();i++)
+    {
+        eraseNow(removed[i]);
+    }
     rebuildTags();
     return removed;
 }
-void PostManager::like(Id actor, Id post, bool state) {
-    const auto& value = requireVisible(actor, post);
-    if (!posts_.at(post)->setLike(actor, state)) return;
-    events_.publish({state ? EventKind::Like : EventKind::Activity, actor, value.author(), post, 0, state ? "post.liked" : "post.unliked"});
+
+void PostManager::like(Id actor, Id post, bool state)
+{
+    const Post& value=requireVisible(actor, post);
+    int idx=findPostIndex(post);
+    if(!posts_[idx]->setLike(actor, state))
+    {
+        return;
+    }
+    Event ev;
+    ev.kind=state ? EventKind::Like : EventKind::Activity;
+    ev.actor=actor;
+    ev.receiver=value.author();
+    ev.post=post;
+    ev.action=state ? "post.liked" : "post.unliked";
+    events_.publish(ev);
 }
-void PostManager::vote(Id actor, Id post, std::size_t option) {
+
+void PostManager::vote(Id actor, Id post, int option)
+{
     requireVisible(actor, post);
     users_.require(actor);
-    posts_.at(post)->vote(actor, option);
-    events_.publish({EventKind::Activity, actor, 0, post, 0, "post.voted"});
+    int idx=findPostIndex(post);
+    posts_[idx]->vote(actor, option);
+    Event ev;
+    ev.kind=EventKind::Activity;
+    ev.actor=actor;
+    ev.post=post;
+    ev.action="post.voted";
+    events_.publish(ev);
 }
-void PostManager::claim(Id actor, Id post) {
+
+void PostManager::claim(Id actor, Id post)
+{
     requireVisible(actor, post);
-    posts_.at(post)->claim(actor);
-    events_.publish({EventKind::Activity, actor, 0, post, 0, "item.claimed"});
+    int idx=findPostIndex(post);
+    posts_[idx]->claim(actor);
+    Event ev;
+    ev.kind=EventKind::Activity;
+    ev.actor=actor;
+    ev.post=post;
+    ev.action="item.claimed";
+    events_.publish(ev);
 }
-Id PostManager::addComment(Id actor, Id post, Id parent, std::string_view text) {
-    const auto& value = requireVisible(actor, post);
-    if (nextComment_ == UINT32_MAX) throw RuleError("No comment IDs remain.");
-    const auto* replyTo = comment(parent);
-    if (parent && (!replyTo || replyTo->post() != post || !commentVisible(actor, *replyTo, value)))
+
+Id PostManager::addComment(Id actor, Id post, Id parent, const std::string& text)
+{
+    const Post& value=requireVisible(actor, post);
+    if(nextComment_==0xffffffffu)
+    {
+        throw RuleError("No comment IDs remain.");
+    }
+    const Comment* replyTo=comment(parent);
+    if(parent!=0 && (replyTo==nullptr || replyTo->post()!=post || !commentVisible(actor, *replyTo, value)))
+    {
         throw RuleError("That reply destination is unavailable.");
-    auto root = replyTo;
-    unsigned depth = 0;
-    while (root && ++depth < 64) root = comment(root->parent());
-    if (depth >= 64) throw RuleError("The reply thread has reached 64 levels.");
-    const auto id = nextComment_;
-    comments_.emplace(id, Comment(id, post, actor, parent, text));
-    ++nextComment_;
-    const bool restricted = users_.has(value.author(), actor, Relation::Restrict);
-    const auto receiver = restricted || !replyTo ? value.author() : replyTo->author();
-    events_.publish({parent ? EventKind::Reply : EventKind::Comment, actor, receiver, post, id, parent ? "comment.replied" : "comment.created"});
+    }
+    const Comment* root=replyTo;
+    unsigned int depth=0;
+    while(root!=nullptr)
+    {
+        depth++;
+        if(depth>=64)
+        {
+            break;
+        }
+        root=comment(root->parent());
+    }
+    if(depth>=64)
+    {
+        throw RuleError("The reply thread has reached 64 levels.");
+    }
+    Id id=nextComment_;
+    comments_.push_back(Comment(id, post, actor, parent, text));
+    nextComment_++;
+    bool restricted=users_.has(value.author(), actor, Relation::Restrict);
+    Id receiver=(restricted || replyTo==nullptr) ? value.author() : replyTo->author();
+    Event ev;
+    ev.kind=parent!=0 ? EventKind::Reply : EventKind::Comment;
+    ev.actor=actor;
+    ev.receiver=receiver;
+    ev.post=post;
+    ev.subject=id;
+    ev.action=parent!=0 ? "comment.replied" : "comment.created";
+    events_.publish(ev);
     return id;
 }
-const Comment* PostManager::comment(Id id) const {
-    const auto found = comments_.find(id);
-    return found == comments_.end() ? nullptr : &found->second;
+
+const Comment* PostManager::comment(Id id) const
+{
+    int idx=findCommentIndex(id);
+    return idx==-1 ? nullptr : &comments_[idx];
 }
-bool PostManager::commentVisible(Id viewer, const Comment& c, const Post& post) const {
-    for (auto* cursor = &c; cursor; cursor = comment(cursor->parent()))
-        if (!users_.commentVisible(viewer, cursor->author(), post.author())) return false;
+
+bool PostManager::commentVisible(Id viewer, const Comment& c, const Post& post) const
+{
+    for(const Comment* cursor=&c;cursor!=nullptr;cursor=comment(cursor->parent()))
+    {
+        if(!users_.commentVisible(viewer, cursor->author(), post.author()))
+        {
+            return false;
+        }
+    }
     return true;
 }
-std::vector<const Comment*> PostManager::replies(Id viewer, Id post, Id parent) const {
-    const auto& owner = requireVisible(viewer, post);
-    std::vector<const Comment*> results;
-    for (const auto& item : comments_) {
-        const auto& c = item.second;
-        if (c.post() == post && c.parent() == parent && commentVisible(viewer, c, owner)) results.push_back(&c);
+
+DynamicArray<const Comment*> PostManager::replies(Id viewer, Id post, Id parent) const
+{
+    const Post& owner=requireVisible(viewer, post);
+    DynamicArray<const Comment*> results;
+    for(int i=0;i<comments_.size();i++)
+    {
+        const Comment& c=comments_[i];
+        if(c.post()==post && c.parent()==parent && commentVisible(viewer, c, owner))
+        {
+            results.push_back(&c);
+        }
     }
     return results;
 }
-std::size_t PostManager::commentCount(Id viewer, Id post) const {
-    const auto& owner = requireVisible(viewer, post);
-    return static_cast<std::size_t>(std::count_if(comments_.begin(), comments_.end(), [&](const auto& item) {
-        return item.second.post() == post && commentVisible(viewer, item.second, owner);
-    }));
+
+int PostManager::commentCount(Id viewer, Id post) const
+{
+    const Post& owner=requireVisible(viewer, post);
+    int total=0;
+    for(int i=0;i<comments_.size();i++)
+    {
+        if(comments_[i].post()==post && commentVisible(viewer, comments_[i], owner))
+        {
+            total++;
+        }
+    }
+    return total;
 }
-void PostManager::deleteComment(Id actor, Id id) {
-    const auto* c = comment(id);
-    if (!c || c->author() != actor) throw RuleError("You can delete your own comments.");
+
+void PostManager::deleteComment(Id actor, Id id)
+{
+    const Comment* c=comment(id);
+    if(c==nullptr || c->author()!=actor)
+    {
+        throw RuleError("You can delete your own comments.");
+    }
     requireVisible(actor, c->post());
-    const auto post = c->post(), parent = c->parent();
-    for (auto& item : comments_) if (item.second.parent() == id) item.second.reparent(parent);
-    comments_.erase(id);
-    events_.publish({EventKind::Activity, actor, 0, post, id, "comment.deleted"});
+    Id post=c->post();
+    Id parent=c->parent();
+    for(int i=0;i<comments_.size();i++)
+    {
+        if(comments_[i].parent()==id)
+        {
+            comments_[i].reparent(parent);
+        }
+    }
+    int idx=findCommentIndex(id);
+    if(idx!=-1)
+    {
+        comments_.eraseAt(idx);
+    }
+    Event ev;
+    ev.kind=EventKind::Activity;
+    ev.actor=actor;
+    ev.post=post;
+    ev.subject=id;
+    ev.action="comment.deleted";
+    events_.publish(ev);
 }
-void PostManager::likeComment(Id actor, Id id, bool state) {
-    const auto* c = comment(id);
-    if (!c || !commentVisible(actor, *c, requireVisible(actor, c->post()))) throw RuleError("This comment is unavailable.");
-    if (!comments_.at(id).setLike(actor, state)) return;
-    events_.publish({state ? EventKind::Like : EventKind::Activity, actor, c->author(), c->post(), id,
-        state ? "comment.liked" : "comment.unliked"});
+
+void PostManager::likeComment(Id actor, Id id, bool state)
+{
+    const Comment* c=comment(id);
+    if(c==nullptr || !commentVisible(actor, *c, requireVisible(actor, c->post())))
+    {
+        throw RuleError("This comment is unavailable.");
+    }
+    int idx=findCommentIndex(id);
+    if(!comments_[idx].setLike(actor, state))
+    {
+        return;
+    }
+    Event ev;
+    ev.kind=state ? EventKind::Like : EventKind::Activity;
+    ev.actor=actor;
+    ev.receiver=c->author();
+    ev.post=c->post();
+    ev.subject=id;
+    ev.action=state ? "comment.liked" : "comment.unliked";
+    events_.publish(ev);
 }
-void PostManager::rebuildTags() {
+
+void PostManager::rebuildTags()
+{
     tags_.clear();
-    for (const auto& item : posts_) {
-        if (pending(item.first) || item.second->group()) continue;
-        for (const auto& link : TextParser::links(item.second->caption())) if (link.prefix == '#') tags_[link.token].insert(item.first);
+    for(int i=0;i<posts_.size();i++)
+    {
+        const Post* post=posts_[i];
+        if(pending(post->id()) || post->group()!=0)
+        {
+            continue;
+        }
+        DynamicArray<Link> parsed=TextParser::links(post->caption());
+        for(int k=0;k<parsed.size();k++)
+        {
+            if(parsed[k].prefix!='#')
+            {
+                continue;
+            }
+            const std::string& token=parsed[k].token;
+            int tagPos=0;
+            while(tagPos<tags_.size() && tags_[tagPos].tag<token)
+            {
+                tagPos++;
+            }
+            if(tagPos==tags_.size() || tags_[tagPos].tag!=token)
+            {
+                TagEntry entry;
+                entry.tag=token;
+                tags_.insertAt(tagPos, entry);
+            }
+            DynamicArray<Id>& list=tags_[tagPos].posts;
+            int idPos=0;
+            while(idPos<list.size() && list[idPos]<post->id())
+            {
+                idPos++;
+            }
+            if(idPos==list.size() || list[idPos]!=post->id())
+            {
+                list.insertAt(idPos, post->id());
+            }
+        }
     }
 }
-void PostManager::loadPosts(const FileManager& files) {
-    decltype(posts_) loaded;
-    auto next = nextPost_;
-    files.readRecords("posts.dat", [&](std::uint8_t tag, Reader& in) {
-        auto post = PostFactory::make(static_cast<PostType>(tag));
-        post->read(in);
-        const auto id = post->id();
-        if (id == UINT32_MAX) throw DataError("Invalid post ID");
-        next = std::max(next, id + 1);
-        if (users_.get(post->author()) && !loaded.emplace(id, std::move(post)).second)
-            throw DataError("Duplicate post ID");
-    });
-    posts_ = std::move(loaded);
-    nextPost_ = next;
+
+void PostManager::loadPosts(const FileManager& files)
+{
+    PostLoadState state;
+    state.users=&users_;
+    state.next=nextPost_;
+    try
+    {
+        files.readRecords("posts.dat", decodePostRecord, &state);
+    }
+    catch(...)
+    {
+        deletePosts(state.posts);
+        throw;
+    }
+    deletePosts(posts_);
+    posts_=state.posts;
+    nextPost_=state.next;
     rebuildTags();
 }
-void PostManager::loadComments(const FileManager& files) {
-    decltype(comments_) loaded;
-    auto next = nextComment_;
-    files.readRecords("comments.dat", [&](std::uint8_t tag, Reader& in) {
-        if (tag != 1) throw DataError("Unknown comment tag");
-        Comment comment;
-        comment.read(in);
-        const auto id = comment.id();
-        if (id == UINT32_MAX) throw DataError("Invalid comment ID");
-        next = std::max(next, id + 1);
-        if (get(comment.post()) && users_.get(comment.author()) && !loaded.emplace(id, std::move(comment)).second)
-            throw DataError("Duplicate comment ID");
-    });
-    for (auto& item : loaded) {
-        const auto parent = loaded.find(item.second.parent());
-        if (parent == loaded.end() || parent->second.post() != item.second.post()) item.second.reparent(0);
+
+void PostManager::loadComments(const FileManager& files)
+{
+    CommentLoadState state;
+    state.posts=&posts_;
+    state.users=&users_;
+    state.next=nextComment_;
+    files.readRecords("comments.dat", decodeCommentRecord, &state);
+    for(int i=0;i<state.comments.size();i++)
+    {
+        Id parentId=state.comments[i].parent();
+        bool validParent=false;
+        for(int j=0;j<state.comments.size();j++)
+        {
+            if(state.comments[j].id()==parentId && state.comments[j].post()==state.comments[i].post())
+            {
+                validParent=true;
+                break;
+            }
+        }
+        if(!validParent)
+        {
+            state.comments[i].reparent(0);
+        }
     }
-    comments_ = std::move(loaded);
-    nextComment_ = next;
+    comments_=state.comments;
+    nextComment_=state.next;
 }
-namespace {
-std::string renderTags(const std::map<std::string, std::set<Id>>& tags) {
-    std::ostringstream output;
-    for (const auto& entry : tags) {
-        output << '#' << entry.first;
-        for (const auto id : entry.second) output << ' ' << id;
-        output << '\n';
+
+void PostManager::validateTags(const FileManager& files) const
+{
+    if(files.readText("tags.txt")!=renderTags(tags_))
+    {
+        throw DataError("tags.txt does not match posts and was rebuilt.");
     }
-    return output.str();
 }
-}
-void PostManager::validateTags(const FileManager& files) const {
-    if (files.readText("tags.txt") != renderTags(tags_)) throw DataError("tags.txt does not match posts and was rebuilt.");
-}
-void PostManager::save(const FileManager& files) const {
-    std::vector<const Serializable*> records;
-    for (const auto& item : posts_) if (!pending(item.first)) records.push_back(item.second.get());
+
+void PostManager::save(const FileManager& files) const
+{
+    DynamicArray<const Serializable*> records;
+    for(int i=0;i<posts_.size();i++)
+    {
+        if(!pending(posts_[i]->id()))
+        {
+            records.push_back(posts_[i]);
+        }
+    }
     files.writeRecords("posts.dat", records);
     records.clear();
-    for (const auto& item : comments_) if (!pending(item.second.post())) records.push_back(&item.second);
+    for(int i=0;i<comments_.size();i++)
+    {
+        if(!pending(comments_[i].post()))
+        {
+            records.push_back(&comments_[i]);
+        }
+    }
     files.writeRecords("comments.dat", records);
     files.text("tags.txt", renderTags(tags_));
-}
 }

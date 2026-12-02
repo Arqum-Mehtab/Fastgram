@@ -1,22 +1,30 @@
 #pragma once
 #include "Widget.h"
-#include <functional>
 #include <string>
 
-namespace ftg {
-class Modal final : public Widget {
+class Modal final : public Widget
+{
 public:
+    typedef void (*ConfirmFn)(void* context);
+
     Modal() : Widget({}) {}
-    void open(std::string title, std::string message, std::function<void()> confirm = {});
+    void open(const std::string& title, const std::string& message, ConfirmFn confirm=nullptr, void* context=nullptr);
     void close();
-    bool visible() const { return visible_; }
-    void place(Rectangle bounds) { bounds_ = bounds; }
+    bool visible() const
+    {
+        return visible_;
+    }
+    void place(Rectangle bounds)
+    {
+        bounds_=bounds;
+    }
     void draw() const override;
     void update();
 private:
     Rectangle panel() const;
-    std::string title_, message_;
-    std::function<void()> confirm_;
-    bool visible_ = false;
+    std::string title_;
+    std::string message_;
+    ConfirmFn confirm_=nullptr;
+    void* context_=nullptr;
+    bool visible_=false;
 };
-}

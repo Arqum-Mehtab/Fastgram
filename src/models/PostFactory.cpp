@@ -6,16 +6,23 @@
 #include "NoticePost.h"
 #include "LostFoundPost.h"
 #include "core/Error.h"
-namespace ftg {
-std::unique_ptr<Post> PostFactory::make(PostType type) {
-    switch (type) {
-    case PostType::Photo: return std::make_unique<PhotoPost>();
-    case PostType::Text: return std::make_unique<TextPost>();
-    case PostType::Carousel: return std::make_unique<CarouselPost>();
-    case PostType::Poll: return std::make_unique<PollPost>();
-    case PostType::Notice: return std::make_unique<NoticePost>();
-    case PostType::LostFound: return std::make_unique<LostFoundPost>();
+
+Post* PostFactory::make(PostType type)
+{
+    switch(type)
+    {
+    case PostType::Photo:
+        return new PhotoPost();
+    case PostType::Text:
+        return new TextPost();
+    case PostType::Carousel:
+        return new CarouselPost();
+    case PostType::Poll:
+        return new PollPost();
+    case PostType::Notice:
+        return new NoticePost();
+    case PostType::LostFound:
+        return new LostFoundPost();
     }
     throw DataError("Unknown post type tag");
-}
 }

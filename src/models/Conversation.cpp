@@ -1,16 +1,51 @@
 #include "Conversation.h"
-#include <algorithm>
-namespace ftg {
-void Conversation::add(std::unique_ptr<Message> message) { messages_.push_back(std::move(message)); }
-const Message& Conversation::latest() const { return *messages_.back(); }
-std::size_t Conversation::unread(Id person) const {
-    return static_cast<std::size_t>(std::count_if(messages_.begin(), messages_.end(), [=](const auto& item) {
-        return item->recipient() == person && item->delivery() != Delivery::Seen;
-    }));
+
+Conversation::~Conversation()
+{
+    for(int i=0;i<messages_.size();i++)
+    {
+        delete messages_[i];
+    }
 }
-bool Conversation::markSeen(Id person) {
-    bool changed = false;
-    for (auto& message : messages_) if (message->recipient() == person) changed = message->see() || changed;
+
+void Conversation::add(Message* message)
+{
+    if(message!=nullptr)
+    {
+        messages_.push_back(message);
+    }
+}
+
+const Message& Conversation::latest() const
+{
+    return *messages_.back();
+}
+
+int Conversation::unread(Id person) const
+{
+    int count=0;
+    for(int i=0;i<messages_.size();i++)
+    {
+        if(messages_[i]->recipient()==person && messages_[i]->delivery()!=Delivery::Seen)
+        {
+            count++;
+        }
+    }
+    return count;
+}
+
+bool Conversation::markSeen(Id person)
+{
+    bool changed=false;
+    for(int i=0;i<messages_.size();i++)
+    {
+        if(messages_[i]->recipient()==person)
+        {
+            if(messages_[i]->see())
+            {
+                changed=true;
+            }
+        }
+    }
     return changed;
-}
 }

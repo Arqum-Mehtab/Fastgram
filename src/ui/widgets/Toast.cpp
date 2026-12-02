@@ -2,27 +2,54 @@
 #include "Button.h"
 #include "ui/Draw.h"
 
-namespace ftg {
-void Toast::show(std::string message, double seconds, std::function<void()> undo) {
-    message_ = std::move(message);
-    expires_ = GetTime() + seconds;
-    undo_ = std::move(undo);
+void Toast::show(const std::string& message, double seconds, UndoFn undo, void* context)
+{
+    message_=message;
+    expires_=GetTime()+seconds;
+    undo_=undo;
+    context_=context;
 }
-bool Toast::visible() const { return GetTime() < expires_; }
-void Toast::draw() const {
-    if (!visible()) return;
-    const auto& p = Theme::current().palette();
+
+bool Toast::visible() const
+{
+    return GetTime()<expires_;
+}
+
+void Toast::draw() const
+{
+    if(!visible())
+    {
+        return;
+    }
+    const Palette& p=Theme::current().palette();
     DrawRectangleRounded(bounds_, .32f, 10, paint(p.text));
-    label(message_, {bounds_.x + 12, bounds_.y + 12, bounds_.width - (undo_ ? 100.f : 24.f), 24}, 16, p.background);
-    if (undo_) Button({bounds_.x + bounds_.width - 75, bounds_.y + 5, 69, bounds_.height - 10}, "Undo").draw();
+    Rectangle msgRect={bounds_.x+12, bounds_.y+12, bounds_.width-(undo_!=nullptr ? 100.f : 24.f), 24};
+    label(message_, msgRect, 16, p.background);
+    if(undo_!=nullptr)
+    {
+        Rectangle undoRect={bounds_.x+bounds_.width-75, bounds_.y+5, 69, bounds_.height-10};
+        Button(undoRect, "Undo").draw();
+    }
 }
-void Toast::update() {
-    if (!visible()) { undo_ = {}; return; }
-    const Button undo({bounds_.x + bounds_.width - 75, bounds_.y + 5, 69, bounds_.height - 10}, "Undo");
-    if (!undo_ || !undo.clicked()) return;
-    auto perform = std::move(undo_);
-    undo_ = {};
-    expires_ = 0;
-    perform();
-}
+
+void Toast::update()
+{
+    if(!visible())
+    {
+        undo_=nullptr;
+        context_=nullptr;
+        return;
+    }
+    Rectangle undoRect={bounds_.x+bounds_.width-75, bounds_.y+5, 69, bounds_.height-10};
+    Button undo(undoRect, "Undo");
+    if(undo_==nullptr || !undo.clicked())
+    {
+        return;
+    }
+    UndoFn perform=undo_;
+    void* ctx=context_;
+    undo_=nullptr;
+    context_=nullptr;
+    expires_=0;
+    perform(ctx);
 }

@@ -1,17 +1,25 @@
 #pragma once
+#include "core/DynamicArray.h"
 #include "core/Serializable.h"
-#include <set>
 
-namespace ftg {
-class Likeable {
+class Likeable
+{
 public:
-    bool liked(Id user) const { return likes_.count(user) != 0; }
-    std::size_t likeCount() const { return likes_.size(); }
+    bool liked(Id user) const
+    {
+        return likes_.contains(user);
+    }
+    int likeCount() const
+    {
+        return likes_.size();
+    }
     bool setLike(Id user, bool liked);
     void writeLikes(Writer& out) const;
     void readLikes(Reader& in);
-    const std::set<Id>& likes() const { return likes_; }
+    const DynamicArray<Id>& likes() const
+    {
+        return likes_;
+    }
 private:
-    std::set<Id> likes_;
+    DynamicArray<Id> likes_;
 };
-}

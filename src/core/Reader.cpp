@@ -1,34 +1,78 @@
 #include "Reader.h"
 #include "Error.h"
 
-namespace ftg {
-std::string_view Reader::raw(std::size_t length) {
-    if (length > bytes_.size()) throw DataError("Truncated binary record");
-    const auto value = bytes_.substr(0, length);
-    bytes_.remove_prefix(length);
+std::string Reader::raw(int length)
+{
+    int total=static_cast<int>(bytes_.size());
+    if(length<0 || length>total-offset_)
+    {
+        throw DataError("Truncated binary record");
+    }
+    std::string value=bytes_.substr(static_cast<unsigned int>(offset_), static_cast<unsigned int>(length));
+    offset_+=length;
     return value;
 }
-std::uint8_t Reader::byte() { return static_cast<std::uint8_t>(raw(1)[0]); }
-std::uint32_t Reader::number() {
-    std::uint32_t result = 0;
-    for (unsigned shift = 0; shift < 32; shift += 8) result |= static_cast<std::uint32_t>(byte()) << shift;
+
+unsigned char Reader::byte()
+{
+    if(offset_>=static_cast<int>(bytes_.size()))
+    {
+        throw DataError("Truncated binary record");
+    }
+    unsigned char v=static_cast<unsigned char>(bytes_[offset_]);
+    offset_++;
+    return v;
+}
+
+unsigned int Reader::number()
+{
+    unsigned int result=0;
+    for(unsigned int shift=0;shift<32;shift+=8)
+    {
+        result|=static_cast<unsigned int>(byte())<<shift;
+    }
     return result;
 }
-std::uint64_t Reader::wide() {
-    std::uint64_t result = 0;
-    for (unsigned shift = 0; shift < 64; shift += 8) result |= static_cast<std::uint64_t>(byte()) << shift;
+
+unsigned long long Reader::wide()
+{
+    unsigned long long result=0;
+    for(unsigned int shift=0;shift<64;shift+=8)
+    {
+        result|=static_cast<unsigned long long>(byte())<<shift;
+    }
     return result;
 }
-bool Reader::flag() {
-    const auto value = byte();
-    if (value > 1) throw DataError("Invalid binary flag");
-    return value != 0;
+
+bool Reader::flag()
+{
+    unsigned char value=byte();
+    if(value>1)
+    {
+        throw DataError("Invalid binary flag");
+    }
+    return value!=0;
 }
-std::uint32_t Reader::count(std::uint32_t maximum) {
-    const auto value = number();
-    if (value > maximum) throw DataError("Invalid binary length or count");
+
+unsigned int Reader::count(unsigned int maximum)
+{
+    unsigned int value=number();
+    if(value>maximum)
+    {
+        throw DataError("Invalid binary length or count");
+    }
     return value;
 }
-std::string Reader::text(std::uint32_t maximum) { return std::string(raw(count(maximum))); }
-void Reader::finish() const { if (!bytes_.empty()) throw DataError("Unexpected bytes at end of record"); }
+
+std::string Reader::text(unsigned int maximum)
+{
+    return raw(static_cast<int>(count(maximum)));
+}
+
+void Reader::finish() const
+{
+    if(offset_<static_cast<int>(bytes_.size()))
+    {
+        throw DataError("Unexpected bytes at end of record");
+    }
 }

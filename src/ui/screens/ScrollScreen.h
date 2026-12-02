@@ -1,15 +1,15 @@
 #pragma once
 #include "Screen.h"
 #include "ui/Page.h"
+#include <string>
 
-namespace ftg {
-class ScrollScreen : public Screen {
+class ScrollScreen : public Screen
+{
 public:
-    ScrollScreen(UiContext& context, std::string title);
+    ScrollScreen(UiContext& context, const std::string& title);
     void draw(Rectangle content, ScreenManager& screens) final;
 protected:
-    virtual void render(Page& page, ScreenManager& screens) = 0;
+    virtual void render(Page& page, ScreenManager& screens)=0;
     UiContext& ui_;
     ScrollView scroll_{{}};
 };
-}

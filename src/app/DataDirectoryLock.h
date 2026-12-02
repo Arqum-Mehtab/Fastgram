@@ -1,18 +1,17 @@
 #pragma once
-#include <filesystem>
+#include <string>
 
-namespace ftg {
-class DataDirectoryLock {
+class DataDirectoryLock
+{
 public:
-    explicit DataDirectoryLock(const std::filesystem::path& directory);
+    explicit DataDirectoryLock(const std::string& directory);
     ~DataDirectoryLock();
-    DataDirectoryLock(const DataDirectoryLock&) = delete;
-    DataDirectoryLock& operator=(const DataDirectoryLock&) = delete;
+    DataDirectoryLock(const DataDirectoryLock&)=delete;
+    DataDirectoryLock& operator=(const DataDirectoryLock&)=delete;
 private:
 #ifdef _WIN32
-    void* handle_ = nullptr;
+    void* handle_=nullptr;
 #else
-    int descriptor_ = -1;
+    int descriptor_=-1;
 #endif
 };
-}

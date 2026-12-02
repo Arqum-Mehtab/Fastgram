@@ -5,22 +5,30 @@
 #include "ChatManager.h"
 #include "GroupManager.h"
 #include "NotificationManager.h"
+#include "core/DynamicArray.h"
 #include "core/Session.h"
-#include <functional>
+#include <string>
 
-namespace ftg {
-class Workspace {
+class Workspace : public EventListener
+{
 public:
-    explicit Workspace(std::filesystem::path data);
-    void load(bool demo = true);
+    explicit Workspace(const std::string& data);
+    void onEvent(const Event& event) override;
+    void load(bool demo=true);
     void save() const;
     void eraseAccount(Id id);
     void eraseGroup(Id actor, Id group);
     bool tick(double now);
     void finish(double now);
     std::string exportProfile(Id user) const;
-    const std::vector<std::string>& warnings() const { return warnings_; }
-    bool seededDemo() const { return seeded_; }
+    const DynamicArray<std::string>& warnings() const
+    {
+        return warnings_;
+    }
+    bool seededDemo() const
+    {
+        return seeded_;
+    }
 
     FileManager files;
     Settings settings;
@@ -32,11 +40,11 @@ public:
     NotificationManager notifications;
     GroupManager groups;
 private:
-    void recover(const std::string& name, const std::function<void()>& load, bool existing);
+    typedef void (*LoadStepFn)(Workspace* ws);
+    void recover(const std::string& name, LoadStepFn step, bool existing);
     void seed();
     void cleanImages() const;
-    std::vector<std::string> warnings_;
-    bool writable_ = true;
-    bool seeded_ = false;
+    DynamicArray<std::string> warnings_;
+    bool writable_=true;
+    bool seeded_=false;
 };
-}

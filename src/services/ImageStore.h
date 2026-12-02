@@ -1,29 +1,38 @@
 #pragma once
 #include "OwnedImage.h"
-#include <filesystem>
-#include <map>
+#include "core/DynamicArray.h"
 #include <string>
-#include <vector>
 
-namespace ftg {
-enum class ImageFolder { Posts, Avatars, Messages };
+enum class ImageFolder
+{
+    Posts,
+    Avatars,
+    Messages
+};
 
-class ImageStore {
+struct TextureEntry
+{
+    std::string path="";
+    Texture2D texture{};
+};
+
+class ImageStore
+{
 public:
-    ImageStore(std::filesystem::path data, std::filesystem::path resources);
+    ImageStore(const std::string& data, const std::string& resources);
     ~ImageStore();
-    ImageStore(const ImageStore&) = delete;
-    ImageStore& operator=(const ImageStore&) = delete;
-    std::vector<std::filesystem::path> choices() const;
-    static OwnedImage load(const std::filesystem::path& path);
+    ImageStore(const ImageStore&)=delete;
+    ImageStore& operator=(const ImageStore&)=delete;
+    DynamicArray<std::string> choices() const;
+    static OwnedImage load(const std::string& path);
     static OwnedImage square(const OwnedImage& source, float x, float y, float size, int maxSide);
     std::string save(ImageFolder folder, const OwnedImage& image);
-    bool draw(ImageFolder folder, std::string_view key, Rectangle area);
+    bool draw(ImageFolder folder, const std::string& key, Rectangle area);
     void clear();
 private:
-    std::filesystem::path directory(ImageFolder folder) const;
-    std::filesystem::path data_, resources_;
-    std::map<std::filesystem::path, Texture2D> textures_;
-    unsigned sequence_ = 0;
+    std::string directory(ImageFolder folder) const;
+    std::string data_;
+    std::string resources_;
+    DynamicArray<TextureEntry> textures_;
+    unsigned int sequence_=0;
 };
-}

@@ -3,42 +3,108 @@
 #include "core/Reader.h"
 #include "core/TextParser.h"
 #include "core/Writer.h"
-#include <algorithm>
-#include <set>
 
-namespace ftg {
-void PollPost::setContent(const PostDraft& data) {
-    if (data.options.size() < 2 || data.options.size() > 4) throw RuleError("Enter two to four poll options.");
-    std::set<std::string> seen;
-    for (const auto& option : data.options) {
-        if (textLength(option) > 64 || option.find_first_not_of(" \t\r\n") == std::string::npos ||
-            !seen.insert(option).second) throw RuleError("Poll options must be distinct and 1-64 characters.");
+void PollPost::setContent(const PostDraft& data)
+{
+    if(data.options.size()<2 || data.options.size()>4)
+    {
+        throw RuleError("Enter two to four poll options.");
     }
-    options_ = data.options;
+    DynamicArray<std::string> seen;
+    for(int i=0;i<data.options.size();i++)
+    {
+        const std::string& option=data.options[i];
+        if(textLength(option)>64 || option.find_first_not_of(" \t\r\n")==std::string::npos || seen.contains(option))
+        {
+            throw RuleError("Poll options must be distinct and 1-64 characters.");
+        }
+        seen.push_back(option);
+    }
+    options_=data.options;
 }
-std::size_t PollPost::votes(std::size_t option) const {
-    return static_cast<std::size_t>(std::count_if(votes_.begin(), votes_.end(),
-        [option](const auto& vote) { return vote.second == option; }));
+
+int PollPost::votes(int option) const
+{
+    int total=0;
+    for(int i=0;i<votes_.size();i++)
+    {
+        if(votes_[i].option==option)
+        {
+            total++;
+        }
+    }
+    return total;
 }
-void PollPost::vote(Id user, std::size_t option) {
-    if (!user || option >= options_.size()) throw RuleError("Select a valid poll option.");
-    if (!votes_.emplace(user, static_cast<std::uint8_t>(option)).second) throw RuleError("You already voted.");
+
+bool PollPost::voted(Id user) const
+{
+    for(int i=0;i<votes_.size();i++)
+    {
+        if(votes_[i].user==user)
+        {
+            return true;
+        }
+    }
+    return false;
 }
-void PollPost::writeContent(Writer& out) const {
-    out.number(static_cast<std::uint32_t>(options_.size()));
-    for (const auto& value : options_) out.text(value);
-    out.number(static_cast<std::uint32_t>(votes_.size()));
-    for (const auto& item : votes_) { out.number(item.first); out.byte(item.second); }
+
+void PollPost::vote(Id user, int option)
+{
+    if(user==0 || option<0 || option>=options_.size())
+    {
+        throw RuleError("Select a valid poll option.");
+    }
+    if(voted(user))
+    {
+        throw RuleError("You already voted.");
+    }
+    PollVote entry;
+    entry.user=user;
+    entry.option=static_cast<unsigned char>(option);
+    votes_.push_back(entry);
 }
-void PollPost::readContent(Reader& in) {
+
+void PollPost::removeVoter(Id user)
+{
+    for(int i=0;i<votes_.size();i++)
+    {
+        if(votes_[i].user==user)
+        {
+            votes_.eraseAt(i);
+            return;
+        }
+    }
+}
+
+void PollPost::writeContent(Writer& out) const
+{
+    out.number(static_cast<unsigned int>(options_.size()));
+    for(int i=0;i<options_.size();i++)
+    {
+        out.text(options_[i]);
+    }
+    out.number(static_cast<unsigned int>(votes_.size()));
+    for(int i=0;i<votes_.size();i++)
+    {
+        out.number(votes_[i].user);
+        out.byte(votes_[i].option);
+    }
+}
+
+void PollPost::readContent(Reader& in)
+{
     PostDraft data;
-    const auto numOptions = in.count(4);
-    for (std::uint32_t i = 0; i < numOptions; ++i) data.options.push_back(in.text(64 * 4));
-    setContent(data);
-    const auto numVotes = in.count(200000);
-    for (std::uint32_t i = 0; i < numVotes; ++i) {
-        const auto user = in.number();
-        vote(user, in.byte());
+    unsigned int numOptions=in.count(4);
+    for(unsigned int i=0;i<numOptions;i++)
+    {
+        data.options.push_back(in.text(64*4));
     }
-}
+    setContent(data);
+    votes_.clear();
+    unsigned int numVotes=in.count(200000);
+    for(unsigned int i=0;i<numVotes;i++)
+    {
+        Id user=in.number();
+        vote(user, static_cast<int>(in.byte()));
+    }
 }

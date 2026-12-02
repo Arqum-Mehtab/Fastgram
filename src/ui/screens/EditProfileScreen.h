@@ -1,14 +1,17 @@
 #pragma once
 #include "ScrollScreen.h"
 #include "ui/ImageEditor.h"
-namespace ftg {
-class EditProfileScreen final : public ScrollScreen {
+
+class EditProfileScreen final : public ScrollScreen
+{
 public:
     explicit EditProfileScreen(UiContext& ui);
 private:
     void render(Page& page, ScreenManager& screens) override;
-    std::string display_, bio_, avatar_;
+    static bool onPickAvatar(const std::string& file, void* context);
+    std::string display_;
+    std::string bio_;
+    std::string avatar_;
     bool private_;
     ImageEditor editor_;
 };
-}

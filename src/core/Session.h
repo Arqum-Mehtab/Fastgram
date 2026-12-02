@@ -1,17 +1,22 @@
 #pragma once
+#include "DynamicArray.h"
 #include "Serializable.h"
-#include <vector>
 
-namespace ftg {
-class Session {
+class Session
+{
 public:
-    Id active() const { return active_; }
-    const std::vector<Id>& accounts() const { return accounts_; }
+    Id active() const
+    {
+        return active_;
+    }
+    const DynamicArray<Id>& accounts() const
+    {
+        return accounts_;
+    }
     void open(Id account);
     void switchTo(Id account);
     void close(Id account);
 private:
-    Id active_ = 0;
-    std::vector<Id> accounts_;
+    Id active_=0;
+    DynamicArray<Id> accounts_;
 };
-}
