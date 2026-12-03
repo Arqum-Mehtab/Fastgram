@@ -30,9 +30,9 @@ On first launch, FASTagram seeds a campus community into the `data/` folder next
 | :--- | :--- | :--- | :--- |
 | Fatima | `fatima` | Student | `i26-1001` |
 | Hamza Khan | `hamza.k` | Student | `i26-1002` |
-| Arqum | `arqum` | Student | `i26-1003` |
-| Fahad | `fahad` | Student | `i26-1004` |
-| Arif | `arif` | Student | `i26-1005` |
+| Arqum | `arqum` | Student | `i25-0896` |
+| Fahad | `fahad` | Student | `i25-0981` |
+| Arif | `arif` | Student | `i25-0967` |
 | Prof. Sara Ahmed | `prof.sara` | Faculty | — |
 | Robotics Society | `robotics` | Society | — |
 | FAST Campus | `fast.campus` | Society | — |
