@@ -37,5 +37,5 @@ public:
     }
     const Palette& palette() const;
 private:
-    bool dark_=false;
+    bool dark_=true;
 };

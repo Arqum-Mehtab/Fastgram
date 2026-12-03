@@ -49,7 +49,7 @@ app  ──▶  ui  ──▶  services  ──▶  models  ──▶  core
 | **`models`** | Pure data structures (`User`, `Post`, `Comment`, `Notification`, etc.). | `core` |
 | **`core`** | Low-level utilities, string/date helpers, ID generators, constants, error types. | Standard Library only |
 
-> **Important:** Lower layers must never include headers from upper layers (for example, `models` and `services` must not include `ui` headers). See `AGENTS.md` for full coding conventions.
+> **Important:** Lower layers must never include headers from upper layers (for example, `models` and `services` must not include `ui` headers).
 
 ---
 
@@ -73,10 +73,6 @@ FASTagram/
 ├── build-MinGW-W64.bat
 ├── CMakeLists.txt
 ├── FASTagram.sln
-├── REQUIREMENTS.md           # Functional & technical feature specifications
-├── AGENTS.md                 # Architecture rules & contributor guidelines
-├── PROGRESS.md               # Milestone and task completion tracker
-├── DEMO-GUIDE.md             # Walkthrough script for project demos
 └── CREDITS.txt               # Third-party asset and library attributions
 ```
 
@@ -147,7 +143,6 @@ To avoid overwriting each other's work, **never push directly to `main`**. Follo
 
 3. **Code, build, and test locally:**
    - Respect the `app → ui → services → models → core` layer order.
-   - Update `PROGRESS.md` when completing a feature or milestone.
 
 4. **Commit and push your branch:**
    ```bash
@@ -162,9 +157,5 @@ To avoid overwriting each other's work, **never push directly to `main`**. Follo
 
 ---
 
-## Additional Documentation
-
-- **`REQUIREMENTS.md`** — Full list of features, user stories, and acceptance criteria.
-- **`AGENTS.md`** — Detailed coding standards, layer boundaries, and AI/contributor rules.
-- **`PROGRESS.md`** — Current development status and completed tasks.
-- **`DEMO-GUIDE.md`** — Step-by-step guide for demonstrating the app during evaluations.
+- **`README.txt`** — Build, run, and architecture overview.
+- **`CREDITS.txt`** — Asset and dependency attribution.

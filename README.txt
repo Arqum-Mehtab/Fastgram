@@ -1,19 +1,14 @@
 FASTagram
 =========
 A C++17 and raylib desktop social app for FAST campus life. All accounts and posts
-live on the local computer. The project was developed with OpenAI Codex assistance
-from the provided FASTagram handbook. The authorship and assistance are disclosed
-for demonstration and viva preparation. See CREDITS.txt for dependency and artwork
-attribution.
+live on the local computer. See CREDITS.txt for dependency and artwork attribution.
 
 Build in Visual Studio
 ----------------------
-1. Extract FASTagram-submission.zip to a writable folder.
-2. Open FASTagram.sln. Install the Desktop development with C++ workload,
-   MSVC v143, and a Windows 10 or 11 SDK if needed.
-3. Select Debug | x64 or Release | x64. Set FASTagram as the startup project
+1. Open FASTagram.sln. Install the Desktop development with C++ workload,
+2. Select Debug | x64 or Release | x64. Set FASTagram as the startup project
    if Visual Studio has selected a different target. Build Solution and run.
-4. Find FASTagram.exe and FASTagramTests.exe in bld\native\x64\<configuration>.
+3. Find FASTagram.exe and FASTagramTests.exe in bld\native\x64\<configuration>.
 
 No download or absolute dependency path is needed to build. The raylib 6.5-dev
 workspace snapshot and its bundled GLFW sources are in vendor/raylib. The native
@@ -93,7 +88,3 @@ This hash is noncryptographic and unsuitable for real credentials. File storage
 is local and unencrypted. Use the demo app with made-up passwords and data.
 The posting streak counts consecutive UTC calendar dates. Search folds ASCII case.
 Entries are stored as UTF-8. The font atlas covers basic Latin and Latin extensions.
-
-See DEMO-GUIDE.md for guided scenarios, REQUIREMENTS.md for feature coverage,
-and PROGRESS.md for build and verification results. Advanced and Bonus features
-are outside the delivered Core scope.

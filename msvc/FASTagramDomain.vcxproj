@@ -30,6 +30,7 @@
   <ItemGroup>
     <ClInclude Include="..\src\core\Error.h" />
     <ClCompile Include="..\src\core\EventBus.cpp" />
+    <ClInclude Include="..\src\core\DynamicArray.h" />
     <ClInclude Include="..\src\core\EventBus.h" />
     <ClCompile Include="..\src\core\Reader.cpp" />
     <ClInclude Include="..\src\core\Reader.h" />

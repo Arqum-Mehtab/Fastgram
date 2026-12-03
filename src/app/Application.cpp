@@ -69,13 +69,30 @@ Application::Application(const std::string& data, const std::string& resources, 
 void Application::seedImages()
 {
     std::string root=joinPath(ui_.resources, "images");
-    const char* postUsers[2]={"ayesha", "robotics"};
-    const char* postFiles[2]={"Library at golden hour.png", "Robotics lab workbench.png"};
-    const char* postCaptions[2]={
-        "The library looked especially good after class today. #campus",
-        "Getting the workshop kits ready in the lab. #robotics"
+    const char* postUsers[8]={"ayesha", "robotics", "arif", "fahad", "arqum", "arqum", "arqum", "fast.campus"};
+    const char* postFiles[8]={
+        "Library at golden hour.png",
+        "Robotics lab workbench.png",
+        "arif post pic.jpeg",
+        "Fahad working pic.jpeg",
+        "Study notes and coffee.png",
+        "campuslife.png",
+        "Arqum Post pic 1.jpeg",
+        "fastislamabadcampus.png"
     };
-    for(int i=0;i<2;i++)
+    const char* postCaptions[8]={
+        "The library looked especially good after class today. #campus",
+        "Getting the workshop kits ready in the lab. #robotics",
+        "Just chillin",
+        "Just chillin",
+        "who is this handsome boi?",
+        "who is this handsome boi?",
+        "who is this handsome boi?",
+        "FAST NUCES Islamabad Campus #fast #campus"
+    };
+    long long baseNow=Time::now().seconds();
+    long long postOffsets[8]={-300, -240, -180, -120, -80, -70, -60, 0};
+    for(int i=0;i<8;i++)
     {
         std::string path=joinPath(joinPath(root, "art"), postFiles[i]);
         if(!fileReadable(path))
@@ -83,13 +100,17 @@ void Application::seedImages()
             std::cerr<<"Demo image missing: "<<path<<std::endl;
             continue;
         }
-        const Account& owner=*data_.users.named(postUsers[i]);
+        const Account* ownerPtr=data_.users.named(postUsers[i]);
+        if(ownerPtr==nullptr)
+        {
+            continue;
+        }
         OwnedImage original=ImageStore::load(path);
         PostDraft draft;
         draft.type=PostType::Photo;
         draft.caption=postCaptions[i];
         draft.images.push_back(ui_.images.save(ImageFolder::Posts, ImageStore::square(original, .5f, .5f, 1, 1080)));
-        data_.posts.create(owner.id(), draft);
+        data_.posts.create(ownerPtr->id(), draft, Time(baseNow+postOffsets[i]));
     }
     const char* avatarUsers[3]={"ayesha", "hamza.k", "robotics"};
     const char* avatarFiles[3]={"ayesha.png", "hamza.png", "robotics.png"};

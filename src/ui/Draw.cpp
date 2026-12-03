@@ -53,8 +53,16 @@ static void drawLine(const std::string& text, Rectangle bounds, int size, Tone t
 void initializeDrawing(const std::string& fonts)
 {
     std::string sep=(!fonts.empty() && (fonts.back()=='/' || fonts.back()=='\\')) ? "" : "/";
-    regular=loadFontFile(fonts+sep+"DejaVuSans.ttf");
-    bold=loadFontFile(fonts+sep+"DejaVuSans-Bold.ttf");
+    regular=loadFontFile(fonts+sep+"Inter/static/Inter_18pt-Regular.ttf");
+    if(regular.texture.id==0)
+    {
+        regular=loadFontFile(fonts+sep+"DejaVuSans.ttf");
+    }
+    bold=loadFontFile(fonts+sep+"Playfair_Display/static/PlayfairDisplay-Bold.ttf");
+    if(bold.texture.id==0)
+    {
+        bold=loadFontFile(fonts+sep+"DejaVuSans-Bold.ttf");
+    }
 }
 
 void releaseDrawing()

@@ -6,7 +6,7 @@
 
 struct Settings
 {
-    bool dark=false;
+    bool dark=true;
     int width=480;
     int height=820;
     unsigned int usageLimit=0;
